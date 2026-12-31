@@ -590,17 +590,17 @@ internal fun BetterIqooApp(
         )
     }
 
-    fun applyMotionTool(tool: MotionTool, on: Boolean) {
+    fun applyPerfTool(tool: PerfTool, on: Boolean) {
         runTask(
             label = if (on) "开启${tool.label}" else "关闭${tool.label}",
-            block = { execAuto(MotionTweaks.buildScript(tool, on), rootReady) },
+            block = { execAuto(PerfTweaks.buildScript(tool, on), rootReady) },
             onDone = { out ->
                 if (!out.contains("[error]") && !out.contains("[exit ")) {
                     onSettingsChange(
                         when (tool) {
-                            MotionTool.HWUI_ACCEL -> latestSettings.copy(hwuiAccel = on)
-                            MotionTool.HIGH_TEMP_BRIGHTNESS -> latestSettings.copy(highTempBrightness = on)
-                            MotionTool.GPU_FULL -> latestSettings.copy(gpuFull = on)
+                            PerfTool.HWUI_ACCEL -> latestSettings.copy(hwuiAccel = on)
+                            PerfTool.HIGH_TEMP_BRIGHTNESS -> latestSettings.copy(highTempBrightness = on)
+                            PerfTool.GPU_FULL -> latestSettings.copy(gpuFull = on)
                         },
                     )
                 }
@@ -1138,11 +1138,11 @@ internal fun BetterIqooApp(
                         )
                     },
                     hwuiAccel = settings.hwuiAccel,
-                    onHwuiAccel = { on -> applyMotionTool(MotionTool.HWUI_ACCEL, on) },
+                    onHwuiAccel = { on -> applyPerfTool(PerfTool.HWUI_ACCEL, on) },
                     highTempBrightness = settings.highTempBrightness,
-                    onHighTempBrightness = { on -> applyMotionTool(MotionTool.HIGH_TEMP_BRIGHTNESS, on) },
+                    onHighTempBrightness = { on -> applyPerfTool(PerfTool.HIGH_TEMP_BRIGHTNESS, on) },
                     gpuFull = settings.gpuFull,
-                    onGpuFull = { on -> applyMotionTool(MotionTool.GPU_FULL, on) },
+                    onGpuFull = { on -> applyPerfTool(PerfTool.GPU_FULL, on) },
                     onRefresh120 = { on ->
                         val prev = system.refresh120
                         applySystemChange(

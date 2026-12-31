@@ -189,14 +189,14 @@ internal fun SystemScreen(
             }
         }
 
-        item { SectionTitle("Motion 调校") }
+        item { SectionTitle("性能调校") }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 SwitchPreference(
                     checked = hwuiAccel,
                     onCheckedChange = onHwuiAccel,
                     title = "硬件合成加速",
-                    summary = "debug.sf.hw / debug.sf.latch_unsignaled（仅写入设备已有属性）",
+                    summary = "debug.sf.hw（仅写入设备已有属性）",
                     enabled = settingEnabled,
                 )
                 SwitchPreference(

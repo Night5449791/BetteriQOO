@@ -1,31 +1,29 @@
 package com.betteriqoo.manager
 
-internal enum class MotionTool(val label: String) {
+internal enum class PerfTool(val label: String) {
     HWUI_ACCEL("硬件合成加速"),
     HIGH_TEMP_BRIGHTNESS("解除高温降亮度"),
     GPU_FULL("满血显卡"),
 }
 
 /**
- * Motion 的三个性能工具（命令取自 Motion 1.1 `ScreensKt.TOOL_COMMANDS` 解密结果）。
+ * 三个性能调校工具：硬件合成加速、解除高温降亮度、满血显卡。
  *
  * 执行前逐条检查 key 是否存在于当前设备：
  * - `settings put/delete`：`settings get <ns> <key>` 返回 `null` 视为不存在，跳过；
  * - `setprop`：`getprop` 列表中存在 `[key]:` 行视为存在，否则跳过。
  * 因此不同机型上缺失的键不会被写入。
  */
-internal object MotionTweaks {
-    private val COMMANDS: Map<MotionTool, Pair<List<String>, List<String>>> = mapOf(
-        MotionTool.HWUI_ACCEL to (
+internal object PerfTweaks {
+    private val COMMANDS: Map<PerfTool, Pair<List<String>, List<String>>> = mapOf(
+        PerfTool.HWUI_ACCEL to (
             listOf(
                 "setprop debug.sf.hw 1",
-                "setprop debug.sf.latch_unsignaled 1",
             ) to listOf(
                 "setprop debug.sf.hw 0",
-                "setprop debug.sf.latch_unsignaled 0",
             )
         ),
-        MotionTool.HIGH_TEMP_BRIGHTNESS to (
+        PerfTool.HIGH_TEMP_BRIGHTNESS to (
             listOf(
                 "settings put system pem_htp_level 0",
                 "settings put system brightness_for_pem 0",
@@ -36,7 +34,7 @@ internal object MotionTweaks {
                 "settings delete system lock_screen_bright_on",
             )
         ),
-        MotionTool.GPU_FULL to (
+        PerfTool.GPU_FULL to (
             listOf(
                 "settings put system vivo_virtual_graphics_card_v2_placeholder_3 1",
                 "settings put system vivo_virtual_graphics_card_v2_placeholder_4 1",
@@ -69,7 +67,7 @@ internal object MotionTweaks {
         ),
     )
 
-    fun buildScript(tool: MotionTool, enable: Boolean): String {
+    fun buildScript(tool: PerfTool, enable: Boolean): String {
         val commands = COMMANDS.getValue(tool).let { (on, off) -> if (enable) on else off }
         val script = StringBuilder()
         script.append("ok=0; sk=0; fail=0; ")
