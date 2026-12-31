@@ -30,6 +30,14 @@ internal data class AppSettings(
     val highTempBrightness: Boolean = false,
     val gpuFull: Boolean = false,
     val breathMode: BreathMode = BreathMode.OFF,
+    val breathColor: Int = 0xFFFFFF,
+    val breathLevel: Int = 15,
+    val breathImax: Int = 2,
+    val breathRiseMs: Int = 770,
+    val breathHoldMs: Int = 1040,
+    val breathFallMs: Int = 768,
+    val breathOffMs: Int = 2496,
+    val breathCycle: Int = 0,
 )
 
 internal object AppSettingsStore {
@@ -52,6 +60,14 @@ internal object AppSettingsStore {
     private const val KEY_HIGH_TEMP_BRIGHTNESS = "high_temp_brightness"
     private const val KEY_GPU_FULL = "gpu_full"
     private const val KEY_BREATH_MODE = "breath_mode"
+    private const val KEY_BREATH_COLOR = "breath_color"
+    private const val KEY_BREATH_LEVEL = "breath_level"
+    private const val KEY_BREATH_IMAX = "breath_imax"
+    private const val KEY_BREATH_RISE_MS = "breath_rise_ms"
+    private const val KEY_BREATH_HOLD_MS = "breath_hold_ms"
+    private const val KEY_BREATH_FALL_MS = "breath_fall_ms"
+    private const val KEY_BREATH_OFF_MS = "breath_off_ms"
+    private const val KEY_BREATH_CYCLE = "breath_cycle"
 
     fun load(context: Context): AppSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -106,6 +122,14 @@ internal object AppSettingsStore {
                     prefs.getString(KEY_BREATH_MODE, BreathMode.OFF.name) ?: BreathMode.OFF.name,
                 )
             }.getOrDefault(BreathMode.OFF),
+            breathColor = prefs.getInt(KEY_BREATH_COLOR, 0xFFFFFF) and 0xFFFFFF,
+            breathLevel = prefs.getInt(KEY_BREATH_LEVEL, 15).coerceIn(0, 15),
+            breathImax = prefs.getInt(KEY_BREATH_IMAX, 2).coerceIn(0, 3),
+            breathRiseMs = prefs.getInt(KEY_BREATH_RISE_MS, 770).coerceIn(0, 8300),
+            breathHoldMs = prefs.getInt(KEY_BREATH_HOLD_MS, 1040).coerceIn(0, 8300),
+            breathFallMs = prefs.getInt(KEY_BREATH_FALL_MS, 768).coerceIn(0, 8300),
+            breathOffMs = prefs.getInt(KEY_BREATH_OFF_MS, 2496).coerceIn(0, 8300),
+            breathCycle = prefs.getInt(KEY_BREATH_CYCLE, 0).coerceIn(0, 15),
         )
     }
 
@@ -130,6 +154,14 @@ internal object AppSettingsStore {
             .putBoolean(KEY_HIGH_TEMP_BRIGHTNESS, settings.highTempBrightness)
             .putBoolean(KEY_GPU_FULL, settings.gpuFull)
             .putString(KEY_BREATH_MODE, settings.breathMode.name)
+            .putInt(KEY_BREATH_COLOR, settings.breathColor and 0xFFFFFF)
+            .putInt(KEY_BREATH_LEVEL, settings.breathLevel.coerceIn(0, 15))
+            .putInt(KEY_BREATH_IMAX, settings.breathImax.coerceIn(0, 3))
+            .putInt(KEY_BREATH_RISE_MS, settings.breathRiseMs.coerceIn(0, 8300))
+            .putInt(KEY_BREATH_HOLD_MS, settings.breathHoldMs.coerceIn(0, 8300))
+            .putInt(KEY_BREATH_FALL_MS, settings.breathFallMs.coerceIn(0, 8300))
+            .putInt(KEY_BREATH_OFF_MS, settings.breathOffMs.coerceIn(0, 8300))
+            .putInt(KEY_BREATH_CYCLE, settings.breathCycle.coerceIn(0, 15))
             .apply()
     }
 }

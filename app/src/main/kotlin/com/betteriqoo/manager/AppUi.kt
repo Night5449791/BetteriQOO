@@ -592,22 +592,68 @@ internal fun BetterIqooApp(
         )
     }
 
-    fun applyBreathMode(mode: BreathMode) {
+    fun applyBreath(updated: AppSettings) {
+        val config = updated.toBreathConfig()
+        val label = when (config.mode) {
+            BreathMode.OFF -> "呼吸灯 → 关闭"
+            BreathMode.CONSTANT -> "呼吸灯 → 常亮"
+            BreathMode.BREATHING -> "呼吸灯 → 呼吸灯"
+        }
         runTask(
-            label = "呼吸灯 → ${mode.label}",
+            label = label,
             block = {
                 if (!rootReady && !Shell.rootAvailable()) {
                     "[error] 需要 KernelSU root 权限"
                 } else {
-                    Shell.run(BreathingLight.buildCommand(mode), true)
+                    Shell.run(BreathingLight.buildCommand(config), true)
                 }
             },
             onDone = { out ->
                 if (!out.contains("[error]") && !out.contains("[exit ")) {
-                    onSettingsChange(latestSettings.copy(breathMode = mode))
+                    onSettingsChange(updated)
                 }
             },
         )
+    }
+
+    fun readBreathRegisters() {
+        runTask("读取呼吸灯寄存器") {
+            if (!rootReady && !Shell.rootAvailable()) {
+                "[error] 需要 KernelSU root 权限"
+            } else {
+                Shell.run(BreathingLight.readRegistersCommand(), true)
+            }
+        }
+    }
+
+    fun readBreathPins() {
+        runTask("读取呼吸灯引脚") {
+            if (!rootReady && !Shell.rootAvailable()) {
+                "[error] 需要 KernelSU root 权限"
+            } else {
+                Shell.run(BreathingLight.readPinsCommand(), true)
+            }
+        }
+    }
+
+    fun writeBreathRegister(addrText: String, valueText: String) {
+        val addr = addrText.trim().removePrefix("0x").removePrefix("0X").toIntOrNull(16)
+        val value = valueText.trim().removePrefix("0x").removePrefix("0X").toIntOrNull(16)
+        if (addr == null || addr !in 0..0xFF) {
+            reportError("无效寄存器地址：$addrText")
+            return
+        }
+        if (value == null || value !in 0..0xFF) {
+            reportError("无效寄存器值：$valueText")
+            return
+        }
+        runTask("写寄存器 0x${BreathingLight.hex2(addr)}") {
+            if (!rootReady && !Shell.rootAvailable()) {
+                "[error] 需要 KernelSU root 权限"
+            } else {
+                Shell.run(BreathingLight.writeRegisterCommand(addr, value), true)
+            }
+        }
     }
 
     fun applyPerfTool(tool: PerfTool, on: Boolean) {
@@ -1246,10 +1292,15 @@ internal fun BetterIqooApp(
                 3 -> BreathScreen(
                     contentPadding = padding,
                     scrollConnection = scrollConnection,
-                    breathMode = settings.breathMode,
+                    settings = settings,
                     breathSupported = BreathingLight.isSupportedDevice(),
                     rootReady = rootReady,
-                    onBreathMode = { mode -> applyBreathMode(mode) },
+                    lastLabel = lastLabel,
+                    lastOutput = lastOutput,
+                    onApply = { updated -> applyBreath(updated) },
+                    onReadRegisters = { readBreathRegisters() },
+                    onReadPins = { readBreathPins() },
+                    onWriteRegister = { addr, value -> writeBreathRegister(addr, value) },
                 )
 
                 4 -> TweakingScreen(

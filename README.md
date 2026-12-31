@@ -19,7 +19,7 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 | Home | Minimal status card only (device, Android, battery, KernelSU / Shizuku); no controls |
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
 | System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, performance tweaks (硬件合成加速 / 解除高温降亮度 / 满血显卡), network switches, private DNS dropdown, processes/ports |
-| 呼吸灯 | Breathing light mode for iQOO Z10x / V2445A only (关闭 / 常亮 / 呼吸灯, root required); disabled on other models |
+| 呼吸灯 | AW2027 RGB breathing light for iQOO Z10x / V2445A only (root required): 关闭 / 常亮 / 呼吸灯, preset colors + HSV color picker, current level 0–15, IMAX 5/10/15/30 mA, custom rise/hold/fall/off timings + cycle, register read/write; disabled on other models |
 | Tweaking | Placeholder page for planned tuning features (W.I.P.) |
 | 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
 
@@ -64,7 +64,10 @@ reported in a snackbar.
   - dmesg bypass log
 - Performance: CPU governor, animation scales, refresh rate, kill background, force idle.
 - Breathing light (iQOO Z10x / V2445A only, root required): 关闭 / 常亮 / 呼吸灯 via
-  `/sys/class/leds/led_breathe_vivo` (`led_on`, `led_breath`); disabled on other models.
+  `/sys/class/leds/led_breathe_vivo` (AW2027 RGB driver). Supports preset colors + HSV color
+  picker, current level 0–15, IMAX (5/10/15/30 mA), custom breathing timings
+  (rise/hold/fall/off 0–8300 ms) and cycle count, plus raw register read/write
+  (`reg`, `iic_int_rst`); disabled on other models.
 - Performance tweaks (under System → 性能调校): 硬件合成加速 (`debug.sf.hw`),
   解除高温降亮度 (`pem_htp_level`, `brightness_for_pem`, `lock_screen_bright_on`), 满血显卡
   (vivo graphics `system` keys). Each command validates that its key exists on the device first
