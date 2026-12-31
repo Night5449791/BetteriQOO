@@ -12,7 +12,7 @@ Reference device data: [`docs/adbresult.md`](docs/adbresult.md),
 
 The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutters, rounded
 `Card` groups with `SwitchPreference` / `SliderPreference` / `ArrowPreference` rows, bottom
-`NavigationBar`) and is split into five tabs:
+`NavigationBar`) and is split into six tabs:
 
 | Tab | Content |
 |---|---|
@@ -20,7 +20,7 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
 | System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, performance tweaks (硬件合成加速 / 解除高温降亮度 / 满血显卡), network switches, private DNS dropdown, processes/ports |
 | 呼吸灯 | AW2027 RGB breathing light for iQOO Z10x / V2445A only (root required): 关闭 / 常亮 / 呼吸灯, preset colors + HSV color picker, current level 0–15, IMAX 5/10/15/30 mA, custom rise/hold/fall/off timings + cycle, register read/write; disabled on other models |
-| Tweaking | Placeholder page for planned tuning features (W.I.P.) |
+| Tweaking | CPU tuning (root required): **Qboost 调频** (Min/Max percentages 0–100 of cpuinfo_max_freq, maintained every 1.5s, reset on stop) and **MTK 调频** (per-cluster exact min/max frequency from cpufreq frequency table, optional MTK PPM sync, maintained every 1.5s, reset/ppm release on stop); shows probed clusters and recent output |
 | 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
 
 The **主题** sub-page mirrors KernelSU's Miuix theme page using Miuix's `ThemeController` and
@@ -72,6 +72,9 @@ reported in a snackbar.
   解除高温降亮度 (`pem_htp_level`, `brightness_for_pem`, `lock_screen_bright_on`), 满血显卡
   (vivo graphics `system` keys). Each command validates that its key exists on the device first
   (`settings get` / `getprop` list) and silently skips missing keys.
+- CPU tuning (Tweaking tab, root required): Qboost percentage window (Min/Max 0–100%) and MTK
+  per-cluster exact frequency selection (MHz). Background loop maintains scaling_min/max_freq
+  every 1.5s; stop restores hardware defaults (and releases MTK PPM when present).
 - App manager: list packages, package details, launch, force-stop, clear data, disable/enable,
   uninstall.
 - Process/network: process list, listening sockets, IP/routes, Wi-Fi/data toggles, private DNS.

@@ -38,6 +38,11 @@ internal data class AppSettings(
     val breathFallMs: Int = 768,
     val breathOffMs: Int = 2496,
     val breathCycle: Int = 0,
+    val qboostRunning: Boolean = false,
+    val qboostMin: Int = 50,
+    val qboostMax: Int = 100,
+    val mtkRunning: Boolean = false,
+    val mtkFreqSelection: String = "",
 )
 
 internal object AppSettingsStore {
@@ -68,6 +73,11 @@ internal object AppSettingsStore {
     private const val KEY_BREATH_FALL_MS = "breath_fall_ms"
     private const val KEY_BREATH_OFF_MS = "breath_off_ms"
     private const val KEY_BREATH_CYCLE = "breath_cycle"
+    private const val KEY_QBOOST_RUNNING = "qboost_running"
+    private const val KEY_QBOOST_MIN = "qboost_min"
+    private const val KEY_QBOOST_MAX = "qboost_max"
+    private const val KEY_MTK_RUNNING = "mtk_running"
+    private const val KEY_MTK_FREQ_SELECTION = "mtk_freq_selection"
 
     fun load(context: Context): AppSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -99,6 +109,8 @@ internal object AppSettingsStore {
                     ?: PagerInterceptionMode.CrossAxis.name,
             )
         }.getOrDefault(PagerInterceptionMode.CrossAxis)
+        val qMin = prefs.getInt(KEY_QBOOST_MIN, 50).coerceIn(0, 100)
+        val qMax = prefs.getInt(KEY_QBOOST_MAX, 100).coerceIn(qMin, 100)
         return AppSettings(
             themeMode = theme,
             monet = prefs.getBoolean(KEY_MONET, false),
@@ -130,6 +142,11 @@ internal object AppSettingsStore {
             breathFallMs = prefs.getInt(KEY_BREATH_FALL_MS, 768).coerceIn(0, 8300),
             breathOffMs = prefs.getInt(KEY_BREATH_OFF_MS, 2496).coerceIn(0, 8300),
             breathCycle = prefs.getInt(KEY_BREATH_CYCLE, 0).coerceIn(0, 15),
+            qboostRunning = prefs.getBoolean(KEY_QBOOST_RUNNING, false),
+            qboostMin = qMin,
+            qboostMax = qMax,
+            mtkRunning = prefs.getBoolean(KEY_MTK_RUNNING, false),
+            mtkFreqSelection = prefs.getString(KEY_MTK_FREQ_SELECTION, "").orEmpty(),
         )
     }
 
@@ -162,6 +179,11 @@ internal object AppSettingsStore {
             .putInt(KEY_BREATH_FALL_MS, settings.breathFallMs.coerceIn(0, 8300))
             .putInt(KEY_BREATH_OFF_MS, settings.breathOffMs.coerceIn(0, 8300))
             .putInt(KEY_BREATH_CYCLE, settings.breathCycle.coerceIn(0, 15))
+            .putBoolean(KEY_QBOOST_RUNNING, settings.qboostRunning)
+            .putInt(KEY_QBOOST_MIN, settings.qboostMin.coerceIn(0, 100))
+            .putInt(KEY_QBOOST_MAX, settings.qboostMax.coerceIn(settings.qboostMin.coerceIn(0, 100), 100))
+            .putBoolean(KEY_MTK_RUNNING, settings.mtkRunning)
+            .putString(KEY_MTK_FREQ_SELECTION, settings.mtkFreqSelection)
             .apply()
     }
 }

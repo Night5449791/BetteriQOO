@@ -131,6 +131,9 @@ internal fun BetterIqooApp(
     var propsLoading by remember { mutableStateOf(false) }
     var propsQuery by rememberSaveable { mutableStateOf("") }
     var propApplying by remember { mutableStateOf<String?>(null) }
+    var cpuProbe by remember { mutableStateOf(CpuProbe()) }
+    var cpuProbeLoaded by remember { mutableStateOf(false) }
+    var cpuProbeLoading by remember { mutableStateOf(false) }
     var pkg by rememberSaveable { mutableStateOf("com.vivo.gamecube") }
     var command by rememberSaveable {
         mutableStateOf("id; getprop ro.product.model; getprop ro.build.version.release")
@@ -654,6 +657,118 @@ internal fun BetterIqooApp(
                 Shell.run(BreathingLight.writeRegisterCommand(addr, value), true)
             }
         }
+    }
+
+    fun refreshCpuProbe(showOutput: Boolean = false) {
+        if (cpuProbeLoading) return
+        cpuProbeLoading = true
+        if (showOutput) {
+            append("▶ 探测 CPU 簇")
+            lastLabel = "探测 CPU 簇"
+            lastOutput = "执行中…"
+            busyCount += 1
+        }
+        scope.launch {
+            val probe = withContext(Dispatchers.IO) {
+                opMutex.withLock {
+                    runCatching {
+                        if (!rootReady && !Shell.rootAvailable()) {
+                            null
+                        } else {
+                            CpuTuning.parseProbe(Shell.run(CpuTuning.probeCommand(), true))
+                        }
+                    }.getOrNull()
+                }
+            }
+            cpuProbeLoading = false
+            if (probe != null) {
+                cpuProbe = probe
+                cpuProbeLoaded = true
+                val cur = latestSettings
+                if (cur.qboostRunning != probe.qboostRunning || cur.mtkRunning != probe.mtkRunning) {
+                    onSettingsChange(
+                        cur.copy(
+                            qboostRunning = probe.qboostRunning,
+                            mtkRunning = probe.mtkRunning,
+                        ),
+                    )
+                }
+                if (showOutput) {
+                    val text = if (probe.clusters.isEmpty()) {
+                        "未探测到可用的 cpufreq 频率表"
+                    } else {
+                        "HW=${probe.hardware.ifEmpty { "?" }} · ${probe.clusters.size} 簇 · PPM=${if (probe.hasPpm) "1" else "0"}"
+                    }
+                    append(text)
+                    lastLabel = "探测 CPU 簇"
+                    lastOutput = text
+                    busyCount = (busyCount - 1).coerceAtLeast(0)
+                }
+            } else if (showOutput) {
+                append("[error] 探测 CPU 簇失败")
+                lastLabel = "探测 CPU 簇"
+                lastOutput = "探测 CPU 簇失败（需要 KernelSU root 权限）"
+                notify("探测 CPU 簇失败，请检查 root 权限")
+                busyCount = (busyCount - 1).coerceAtLeast(0)
+            }
+        }
+    }
+
+    fun setQboost(enabled: Boolean, updated: AppSettings) {
+        val label = if (enabled) "Qboost 调频 → 开启" else "Qboost 调频 → 关闭"
+        runTask(
+            label = label,
+            block = {
+                when {
+                    !rootReady && !Shell.rootAvailable() -> "[error] 需要 KernelSU root 权限"
+                    enabled && updated.qboostMin > updated.qboostMax ->
+                        "[error] 最小百分比不能大于最大百分比"
+                    enabled -> Shell.run(
+                        CpuTuning.qboostStartCommand(updated.qboostMin, updated.qboostMax),
+                        true,
+                    )
+                    else -> Shell.run(CpuTuning.qboostStopCommand(), true)
+                }
+            },
+            onDone = { out ->
+                if (!out.contains("[error]") && !out.contains("[exit ")) {
+                    onSettingsChange(updated.copy(qboostRunning = enabled))
+                }
+            },
+        )
+    }
+
+    fun setMtkFreq(enabled: Boolean, updated: AppSettings) {
+        val label = if (enabled) "MTK 调频 → 开启" else "MTK 调频 → 关闭"
+        val selection = CpuTuning.parseSelection(updated.mtkFreqSelection)
+        val targets = if (enabled) {
+            cpuProbe.clusters.map { cluster ->
+                val pair = selection[cluster.index]
+                val min = CpuTuning.nearestFreq(cluster.freqs, pair?.first ?: cluster.minFreq)
+                val max = CpuTuning.nearestFreq(cluster.freqs, pair?.second ?: cluster.maxFreq)
+                MtkFreqTarget(cluster.index, cluster.path, min, max)
+            }
+        } else {
+            emptyList()
+        }
+        runTask(
+            label = label,
+            block = {
+                when {
+                    !rootReady && !Shell.rootAvailable() -> "[error] 需要 KernelSU root 权限"
+                    enabled && cpuProbe.clusters.isEmpty() -> "[error] 未探测到可用的 CPU 簇"
+                    enabled && targets.any { it.minFreq > it.maxFreq } ->
+                        "[error] 存在最小频率大于最大频率的簇"
+                    enabled -> Shell.run(CpuTuning.mtkStartCommand(targets), true)
+                    else -> Shell.run(CpuTuning.mtkStopCommand(), true)
+                }
+            },
+            onDone = { out ->
+                if (!out.contains("[error]") && !out.contains("[exit ")) {
+                    onSettingsChange(updated.copy(mtkRunning = enabled))
+                }
+            },
+        )
     }
 
     fun applyPerfTool(tool: PerfTool, on: Boolean) {
@@ -1306,6 +1421,17 @@ internal fun BetterIqooApp(
                 4 -> TweakingScreen(
                     contentPadding = padding,
                     scrollConnection = scrollConnection,
+                    settings = settings,
+                    rootReady = rootReady,
+                    probe = cpuProbe,
+                    probeLoaded = cpuProbeLoaded,
+                    probeLoading = cpuProbeLoading,
+                    lastLabel = lastLabel,
+                    lastOutput = lastOutput,
+                    onSettingsChange = onSettingsChange,
+                    onRefreshProbe = { refreshCpuProbe(true) },
+                    onSetQboost = { enabled, updated -> setQboost(enabled, updated) },
+                    onSetMtk = { enabled, updated -> setMtkFreq(enabled, updated) },
                 )
 
                 else -> SettingsScreen(
