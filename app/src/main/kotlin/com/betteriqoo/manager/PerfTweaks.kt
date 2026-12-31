@@ -98,8 +98,8 @@ internal object PerfTweaks {
                     if (parts.size < 3) continue
                     val key = parts[1]
                     val value = parts[2]
-                    val pattern = "^\\[" + Regex.escape(key) + "\\]:"
-                    script.append("if getprop | grep -q ${shellQuote(pattern)}; then ")
+                    val pattern = "[" + key + "]:"
+                    script.append("if getprop | grep -qF ${shellQuote(pattern)}; then ")
                     script.append("if setprop $key ${shellQuote(value)} >/dev/null 2>&1; then ok=\$((ok+1)); else fail=\$((fail+1)); fi; ")
                     script.append("else sk=\$((sk+1)); fi; ")
                 }
