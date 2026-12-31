@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -16,6 +17,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -27,6 +29,14 @@ internal fun SystemScreen(
     rootReady: Boolean,
     canAuto: Boolean,
     system: SystemState,
+    bypass: BypassState,
+    bypassLoaded: Boolean,
+    keepSocValue: Float,
+    onToggleBypass: (BypassKind, Boolean) -> Unit,
+    onKeepSocChange: (Float) -> Unit,
+    onKeepSocCommit: () -> Unit,
+    onPersist: (Boolean) -> Unit,
+    onDirector: (Boolean) -> Unit,
     lastLabel: String,
     lastOutput: String,
     onReboot: (String) -> Unit,
@@ -49,6 +59,8 @@ internal fun SystemScreen(
     onWifiInfo: () -> Unit,
 ) {
     val settingEnabled = loaded && canAuto
+    val bypassEnabled = bypassLoaded && rootReady
+    val keepSocParsed = remember(bypass.keepSoc) { parseKeepSocValue(bypass.keepSoc) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -75,6 +87,66 @@ internal fun SystemScreen(
                 }
             }
         }
+        item { SectionTitle("充电与旁路") }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SwitchPreference(
+                    checked = bypass.gameOn,
+                    onCheckedChange = { on -> onToggleBypass(BypassKind.GAME, on) },
+                    title = "旁路充电",
+                    summary = if (!bypassLoaded) "状态未读取" else "使用电源直接供电，不经过电池",
+                    enabled = bypassEnabled,
+                )
+                SwitchPreference(
+                    checked = bypass.debugForceOn,
+                    onCheckedChange = { on -> onToggleBypass(BypassKind.DEBUG_FORCE, on) },
+                    title = "强制旁路",
+                    summary = if (!bypassLoaded) "状态未读取" else "强制启用旁路充电",
+                    enabled = bypassEnabled,
+                )
+                SwitchPreference(
+                    checked = bypass.disableChargeOn,
+                    onCheckedChange = { on -> onToggleBypass(BypassKind.DISABLE_CHARGE, on) },
+                    title = "停止充电",
+                    summary = if (!bypassLoaded) "状态未读取" else "仅停止充电，不等同于旁路",
+                    enabled = bypassEnabled,
+                )
+                SliderPreference(
+                    value = keepSocValue,
+                    onValueChange = onKeepSocChange,
+                    onValueChangeFinished = { onKeepSocCommit() },
+                    title = "充电上限",
+                    summary = when {
+                        !bypassLoaded -> "状态未读取"
+                        keepSocParsed == null -> "keep_soc 原始值：${bypass.keepSoc}"
+                        else -> "达到上限后停止充电"
+                    },
+                    valueText = "${keepSocValue.toInt()}%",
+                    valueRange = 80f..100f,
+                    steps = 3,
+                    enabled = bypassEnabled && keepSocParsed != null,
+                )
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SwitchPreference(
+                    checked = bypass.persistOn,
+                    onCheckedChange = onPersist,
+                    title = "持久化旁路",
+                    summary = "跨重启保留旁路配置（写入前会确认）",
+                    enabled = bypassEnabled,
+                )
+                SwitchPreference(
+                    checked = bypass.directorOn,
+                    onCheckedChange = onDirector,
+                    title = "系统直驱开关",
+                    summary = "写入系统直驱设置（写入前会确认）",
+                    enabled = bypassEnabled,
+                )
+            }
+        }
+
         item { SectionTitle("性能与显示") }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {

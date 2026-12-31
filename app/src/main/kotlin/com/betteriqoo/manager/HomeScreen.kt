@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,28 +27,14 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
 internal fun HomeScreen(
     contentPadding: PaddingValues,
     scrollConnection: NestedScrollConnection,
     device: DeviceSnapshot,
-    bypass: BypassState,
-    bypassLoaded: Boolean,
-    keepSocValue: Float,
-    onRefresh: () -> Unit,
-    onToggleBypass: (BypassKind, Boolean) -> Unit,
-    onKeepSocChange: (Float) -> Unit,
-    onKeepSocCommit: () -> Unit,
-    onPersist: (Boolean) -> Unit,
-    onDirector: (Boolean) -> Unit,
 ) {
-    val controlsEnabled = bypassLoaded && device.root
-    val keepSocParsed = remember(bypass.keepSoc) { parseKeepSocValue(bypass.keepSoc) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -58,75 +43,13 @@ internal fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            HomeStatusCard(device = device, onRefresh = onRefresh)
-        }
-
-        item { SectionTitle("旁路充电") }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                SwitchPreference(
-                    checked = bypass.gameOn,
-                    onCheckedChange = { on -> onToggleBypass(BypassKind.GAME, on) },
-                    title = "旁路充电",
-                    summary = if (!bypassLoaded) "状态未读取" else "使用电源直接供电，不经过电池",
-                    enabled = controlsEnabled,
-                )
-                SwitchPreference(
-                    checked = bypass.debugForceOn,
-                    onCheckedChange = { on -> onToggleBypass(BypassKind.DEBUG_FORCE, on) },
-                    title = "强制旁路",
-                    summary = if (!bypassLoaded) "状态未读取" else "强制启用旁路充电",
-                    enabled = controlsEnabled,
-                )
-                SwitchPreference(
-                    checked = bypass.disableChargeOn,
-                    onCheckedChange = { on -> onToggleBypass(BypassKind.DISABLE_CHARGE, on) },
-                    title = "停止充电",
-                    summary = if (!bypassLoaded) "状态未读取" else "仅停止充电，不等同于旁路",
-                    enabled = controlsEnabled,
-                )
-                SliderPreference(
-                    value = keepSocValue,
-                    onValueChange = onKeepSocChange,
-                    onValueChangeFinished = { onKeepSocCommit() },
-                    title = "充电上限",
-                    summary = when {
-                        !bypassLoaded -> "状态未读取"
-                        keepSocParsed == null -> "keep_soc 原始值：${bypass.keepSoc}"
-                        else -> "达到上限后停止充电"
-                    },
-                    valueText = "${keepSocValue.toInt()}%",
-                    valueRange = 80f..100f,
-                    steps = 3,
-                    enabled = controlsEnabled && keepSocParsed != null,
-                )
-            }
-        }
-
-        item { SectionTitle("充电策略") }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                SwitchPreference(
-                    checked = bypass.persistOn,
-                    onCheckedChange = onPersist,
-                    title = "持久化旁路",
-                    summary = "跨重启保留旁路配置（写入前会确认）",
-                    enabled = controlsEnabled,
-                )
-                SwitchPreference(
-                    checked = bypass.directorOn,
-                    onCheckedChange = onDirector,
-                    title = "系统直驱开关",
-                    summary = "写入系统直驱设置（写入前会确认）",
-                    enabled = controlsEnabled,
-                )
-            }
+            HomeStatusCard(device = device)
         }
     }
 }
 
 @Composable
-private fun HomeStatusCard(device: DeviceSnapshot, onRefresh: () -> Unit) {
+private fun HomeStatusCard(device: DeviceSnapshot) {
     val dark = isMiuixDark()
     val colors = if (device.root) {
         CardDefaults.defaultColors(
@@ -147,9 +70,6 @@ private fun HomeStatusCard(device: DeviceSnapshot, onRefresh: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = colors,
-        onClick = onRefresh,
-        showIndication = true,
-        pressFeedbackType = PressFeedbackType.Tilt,
     ) {
         Row(
             modifier = Modifier

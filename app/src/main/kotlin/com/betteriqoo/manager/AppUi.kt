@@ -99,7 +99,7 @@ internal fun BetterIqooApp(
 ) {
     val tabs = remember {
         listOf(
-            TabSpec("Home", "设备状态与旁路充电", Icons.Rounded.Home),
+            TabSpec("Home", "设备概览", Icons.Rounded.Home),
             TabSpec("Prop", "系统属性编辑", Icons.Rounded.List),
             TabSpec("System", "性能、网络与电源", Icons.Rounded.Tune),
             TabSpec("Tweaking", "实验性调校（W.I.P.）", Icons.Rounded.Build),
@@ -619,7 +619,10 @@ internal fun BetterIqooApp(
         when (selectedTab) {
             0 -> if (!bypassLoaded) refreshDevice(showOutput = false)
             1 -> if (!propsLoaded) refreshProps(showOutput = false)
-            2 -> refreshSystem(showOutput = false)
+            2 -> {
+                if (!bypassLoaded) refreshDevice(showOutput = false)
+                refreshSystem(showOutput = false)
+            }
         }
     }
 
@@ -1017,10 +1020,31 @@ internal fun BetterIqooApp(
                     contentPadding = padding,
                     scrollConnection = scrollConnection,
                     device = device,
+                )
+
+                1 -> PropScreen(
+                    contentPadding = padding,
+                    scrollConnection = scrollConnection,
+                    props = props,
+                    loaded = propsLoaded,
+                    loading = propsLoading,
+                    query = propsQuery,
+                    onQueryChange = { propsQuery = it },
+                    applyingKey = propApplying,
+                    onRefresh = { refreshProps(true) },
+                    onSetProp = { key, value -> applyProp(key, value) },
+                )
+
+                2 -> SystemScreen(
+                    contentPadding = padding,
+                    scrollConnection = scrollConnection,
+                    loaded = systemLoaded,
+                    rootReady = rootReady,
+                    canAuto = rootReady || device.shizukuReady,
+                    system = system,
                     bypass = bypass,
                     bypassLoaded = bypassLoaded,
                     keepSocValue = keepSocValue,
-                    onRefresh = { refreshDevice(true) },
                     onToggleBypass = { kind, on -> toggleBypass(kind, on) },
                     onKeepSocChange = { keepSocValue = it },
                     onKeepSocCommit = { commitKeepSoc() },
@@ -1046,28 +1070,6 @@ internal fun BetterIqooApp(
                             setDirector(false)
                         }
                     },
-                )
-
-                1 -> PropScreen(
-                    contentPadding = padding,
-                    scrollConnection = scrollConnection,
-                    props = props,
-                    loaded = propsLoaded,
-                    loading = propsLoading,
-                    query = propsQuery,
-                    onQueryChange = { propsQuery = it },
-                    applyingKey = propApplying,
-                    onRefresh = { refreshProps(true) },
-                    onSetProp = { key, value -> applyProp(key, value) },
-                )
-
-                2 -> SystemScreen(
-                    contentPadding = padding,
-                    scrollConnection = scrollConnection,
-                    loaded = systemLoaded,
-                    rootReady = rootReady,
-                    canAuto = rootReady || device.shizukuReady,
-                    system = system,
                     lastLabel = lastLabel,
                     lastOutput = lastOutput,
                     onReboot = { reason ->

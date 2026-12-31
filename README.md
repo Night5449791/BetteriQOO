@@ -15,9 +15,9 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 
 | Tab | Content |
 |---|---|
-| Home | Compact status card (device, Android, battery, KernelSU / Shizuku), bypass charging controls, charge limit slider, persistence / director switches |
+| Home | Minimal status card only (device, Android, battery, KernelSU / Shizuku); no controls |
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
-| System | Performance & display, network switches, private DNS dropdown, processes/ports, power menu |
+| System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, network switches, private DNS dropdown, processes/ports, power menu |
 | Tweaking | Placeholder page for planned tuning features (W.I.P.) |
 | 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
 
