@@ -1,5 +1,6 @@
 package com.betteriqoo.manager
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,7 +17,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -26,15 +30,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.Colors
@@ -42,6 +50,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
 
 private val KEY_COLOR_VALUES: List<Int> = listOf(
     0,
@@ -90,6 +99,8 @@ internal fun ThemeScreen(
 ) {
     val systemDark = isSystemInDarkTheme()
     val isDark = settings.resolveDark(systemDark)
+    val context = LocalContext.current
+    val activity = LocalActivity.current
 
     LazyColumn(
         modifier = Modifier
@@ -193,6 +204,102 @@ internal fun ThemeScreen(
                     onCheckedChange = { on -> onSettingsChange(settings.copy(pureBlack = on)) },
                     title = "纯黑背景",
                     summary = "深色模式下将背景与卡片改为纯黑（AMOLED）",
+                )
+            }
+        }
+
+        item { SectionTitle("界面") }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                val blurSupported = isRuntimeShaderSupported()
+                SwitchPreference(
+                    checked = settings.enableBlur && blurSupported,
+                    onCheckedChange = { on -> onSettingsChange(settings.copy(enableBlur = on)) },
+                    title = "模糊",
+                    summary = if (blurSupported) {
+                        "启用顶栏和底栏的模糊效果"
+                    } else {
+                        "当前设备不支持实时着色器模糊（需要 Android 13+）"
+                    },
+                    enabled = blurSupported,
+                )
+                var scaleValue by remember(settings.pageScale) {
+                    mutableFloatStateOf(settings.pageScale.coerceIn(0.8f, 1.1f))
+                }
+                SliderPreference(
+                    value = scaleValue,
+                    onValueChange = { scaleValue = it },
+                    onValueChangeFinished = {
+                        onSettingsChange(settings.copy(pageScale = scaleValue.coerceIn(0.8f, 1.1f)))
+                    },
+                    title = "界面缩放",
+                    summary = "调整全局显示比例",
+                    valueText = "${(scaleValue * 100).roundToInt()}%",
+                    valueRange = 0.8f..1.1f,
+                    steps = 2,
+                    showKeyPoints = true,
+                    keyPoints = listOf(0.8f, 0.9f, 1f, 1.1f),
+                    magnetThreshold = 0.02f,
+                )
+            }
+        }
+
+        item { SectionTitle("导航") }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                OverlayDropdownPreference(
+                    items = listOf("默认", "iOS"),
+                    selectedIndex = if (settings.floatingBottomBar) 1 else 0,
+                    title = "悬浮底栏",
+                    summary = if (settings.floatingBottomBar) {
+                        "iOS 风格悬浮胶囊底栏"
+                    } else {
+                        "Miuix 默认底栏"
+                    },
+                    onSelectedIndexChange = { index ->
+                        onSettingsChange(settings.copy(floatingBottomBar = index == 1))
+                    },
+                )
+                SwitchPreference(
+                    checked = settings.navigationBadge,
+                    onCheckedChange = { on -> onSettingsChange(settings.copy(navigationBadge = on)) },
+                    title = "导航栏角标",
+                    summary = "在底栏显示当前已开启的旁路 / 充电策略数量",
+                )
+                SwitchPreference(
+                    checked = settings.predictiveBack,
+                    onCheckedChange = { on ->
+                        onSettingsChange(settings.copy(predictiveBack = on))
+                        PredictiveBack.apply(context, on)
+                        activity?.recreate()
+                    },
+                    title = "预测性返回手势",
+                    summary = "启用对预测性返回手势的支持（切换后界面会重建）",
+                )
+                SwitchPreference(
+                    checked = settings.swipeDismiss,
+                    onCheckedChange = { on -> onSettingsChange(settings.copy(swipeDismiss = on)) },
+                    title = "横移返回手势",
+                    summary = "从屏幕边缘横移返回上一页",
+                )
+                OverlayDropdownPreference(
+                    items = listOf("原生", "跨轴拦截"),
+                    selectedIndex = settings.pagerMode.ordinal.coerceIn(0, 1),
+                    title = "页面切换手势",
+                    summary = if (settings.pagerMode == PagerInterceptionMode.CrossAxis) {
+                        "跨轴拦截：横向滑动可打断滚动并切换页面"
+                    } else {
+                        "原生：使用 Compose 默认翻页手势"
+                    },
+                    onSelectedIndexChange = { index ->
+                        onSettingsChange(
+                            settings.copy(
+                                pagerMode = PagerInterceptionMode.entries.getOrElse(index) {
+                                    PagerInterceptionMode.CrossAxis
+                                },
+                            ),
+                        )
+                    },
                 )
             }
         }

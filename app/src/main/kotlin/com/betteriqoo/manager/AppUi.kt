@@ -1,11 +1,24 @@
 package com.betteriqoo.manager
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Build
@@ -27,15 +40,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Badge
+import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
@@ -46,10 +70,21 @@ import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
+import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
+import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 private const val SUB_APPS = "apps"
@@ -75,6 +110,12 @@ internal fun BetterIqooApp(
     var subScreen by rememberSaveable { mutableStateOf<String?>(null) }
     val currentTab by rememberUpdatedState(selectedTab)
     val scrollBehavior = key(selectedTab, subScreen) { MiuixScrollBehavior(rememberTopAppBarState()) }
+    val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { tabs.size })
+    val pagerFlingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = PagerNavigationSpringSpec,
+    )
+    var backProgress by remember { mutableFloatStateOf(0f) }
 
     var device by remember { mutableStateOf(DeviceSnapshot()) }
     var bypass by remember { mutableStateOf(BypassState()) }
@@ -103,6 +144,16 @@ internal fun BetterIqooApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val opMutex = remember { Mutex() }
     val scope = rememberCoroutineScope()
+
+    fun selectTab(index: Int) {
+        if (index !in tabs.indices) return
+        if (selectedTab == index && subScreen == null) return
+        subScreen = null
+        if (selectedTab != index) {
+            selectedTab = index
+            scope.launch { pagerState.animateScrollToPage(index) }
+        }
+    }
 
     fun append(line: String) {
         log = (line + "\n" + log).take(24000)
@@ -582,6 +633,12 @@ internal fun BetterIqooApp(
         }
     }
 
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            if (page != selectedTab) selectedTab = page
+        }
+    }
+
     LaunchedEffect(resumeTick) {
         if (resumeTick > 1) {
             refreshDevice(false)
@@ -605,7 +662,34 @@ internal fun BetterIqooApp(
         onDispose { ShizukuBridge.onPermissionResult = null }
     }
 
-    BackHandler(enabled = subScreen != null) { subScreen = null }
+    val glassBars = settings.enableBlur && isRuntimeShaderSupported()
+    val blurBackdrop = rememberBlurBackdrop(glassBars)
+    val activeBypassCount = listOf(
+        bypass.gameOn,
+        bypass.debugForceOn,
+        bypass.disableChargeOn,
+        bypass.persistOn,
+        bypass.directorOn,
+    ).count { it }
+
+    if (subScreen != null) {
+        if (settings.swipeDismiss) {
+            PredictiveBackHandler(enabled = true) { progress ->
+                try {
+                    progress.collect { event ->
+                        backProgress = event.progress.coerceIn(0f, 1f)
+                    }
+                    backProgress = 0f
+                    subScreen = null
+                } catch (e: CancellationException) {
+                    backProgress = 0f
+                    throw e
+                }
+            }
+        } else {
+            BackHandler(enabled = true) { subScreen = null }
+        }
+    }
 
     val tab = tabs[selectedTab]
     val barTitle = when (subScreen) {
@@ -624,72 +708,161 @@ internal fun BetterIqooApp(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = barTitle,
-                largeTitle = barTitle,
-                subtitle = barSubtitle,
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    if (subScreen != null) {
-                        IconButton(
-                            onClick = { subScreen = null },
-                            modifier = Modifier.padding(start = 4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "返回",
-                                tint = MiuixTheme.colorScheme.onSurface,
+            if (glassBars) {
+                GlassTopAppBar(
+                    title = barTitle,
+                    largeTitle = barTitle,
+                    subtitle = barSubtitle,
+                    scrollBehavior = scrollBehavior,
+                    backdrop = blurBackdrop,
+                    progressiveBlur = true,
+                    navigationIcon = {
+                        if (subScreen != null) {
+                            GlassIconButton(
+                                onClick = { subScreen = null },
+                                modifier = Modifier.padding(start = 4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "返回",
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (busyCount > 0) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .semantics { contentDescription = "正在执行" },
+                                size = 18.dp,
                             )
                         }
-                    }
-                },
-                actions = {
-                    if (busyCount > 0) {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .semantics { contentDescription = "正在执行" },
-                            size = 18.dp,
-                        )
-                    }
-                    if (subScreen == null && (selectedTab == 0 || selectedTab == 1 || selectedTab == 2 || selectedTab == 4)) {
-                        IconButton(
-                            onClick = {
-                                when (selectedTab) {
-                                    0 -> refreshDevice(true)
-                                    1 -> refreshProps(true)
-                                    2 -> refreshSystem(true)
-                                    else -> refreshDevice(true)
-                                }
-                            },
-                            enabled = busyCount == 0 && !propsLoading,
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "刷新当前页",
-                                tint = MiuixTheme.colorScheme.onSurface,
+                        if (subScreen == null && (selectedTab == 0 || selectedTab == 1 || selectedTab == 2 || selectedTab == 4)) {
+                            GlassIconButton(
+                                onClick = {
+                                    if (busyCount == 0 && !propsLoading) {
+                                        when (selectedTab) {
+                                            0 -> refreshDevice(true)
+                                            1 -> refreshProps(true)
+                                            2 -> refreshSystem(true)
+                                            else -> refreshDevice(true)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.padding(end = 6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "刷新当前页",
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = barTitle,
+                    largeTitle = barTitle,
+                    subtitle = barSubtitle,
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        if (subScreen != null) {
+                            IconButton(
+                                onClick = { subScreen = null },
+                                modifier = Modifier.padding(start = 4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "返回",
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (busyCount > 0) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .semantics { contentDescription = "正在执行" },
+                                size = 18.dp,
                             )
                         }
-                    }
-                },
-            )
+                        if (subScreen == null && (selectedTab == 0 || selectedTab == 1 || selectedTab == 2 || selectedTab == 4)) {
+                            IconButton(
+                                onClick = {
+                                    when (selectedTab) {
+                                        0 -> refreshDevice(true)
+                                        1 -> refreshProps(true)
+                                        2 -> refreshSystem(true)
+                                        else -> refreshDevice(true)
+                                    }
+                                },
+                                enabled = busyCount == 0 && !propsLoading,
+                                modifier = Modifier.padding(end = 6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "刷新当前页",
+                                    tint = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    },
+                )
+            }
         },
         bottomBar = {
             if (subScreen == null) {
-                NavigationBar {
-                    tabs.forEachIndexed { index, item ->
-                        NavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = {
-                                if (selectedTab != index) {
-                                    subScreen = null
-                                    selectedTab = index
-                                }
+                val badge: (@Composable () -> Unit)? = if (settings.navigationBadge && activeBypassCount > 0) {
+                    {
+                        Badge {
+                            Text(text = activeBypassCount.toString())
+                        }
+                    }
+                } else {
+                    null
+                }
+                if (settings.floatingBottomBar) {
+                    FloatingPillNavigationBar(
+                        tabs = tabs,
+                        selectedTab = selectedTab,
+                        onSelect = { selectTab(it) },
+                        badge = badge,
+                    )
+                } else if (glassBars) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        GlassNavigationBar(
+                            items = tabs.mapIndexed { index, item ->
+                                GlassNavigationItem(
+                                    icon = item.icon,
+                                    label = item.label,
+                                    badge = if (index == 0) badge else null,
+                                )
                             },
-                            icon = item.icon,
-                            label = item.label,
+                            selectedIndex = selectedTab,
+                            onSelect = { selectTab(it) },
+                            backdrop = blurBackdrop,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 24.dp)
+                                .widthIn(max = 400.dp),
                         )
+                    }
+                } else {
+                    NavigationBar {
+                        tabs.forEachIndexed { index, item ->
+                            NavigationBarItem(
+                                selected = selectedTab == index,
+                                onClick = { selectTab(index) },
+                                icon = item.icon,
+                                label = item.label,
+                                badge = if (index == 0) badge else null,
+                            )
+                        }
                     }
                 }
             }
@@ -697,7 +870,21 @@ internal fun BetterIqooApp(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         val scrollConnection = scrollBehavior.nestedScrollConnection
-        when (subScreen) {
+        val crossAxisPager = settings.pagerMode == PagerInterceptionMode.CrossAxis
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = if (subScreen != null) backProgress * size.width * 0.4f else 0f
+                    },
+            ) {
+                if (subScreen != null) {
+                    when (subScreen) {
             SUB_APPS -> AppsScreen(
                 contentPadding = padding,
                 scrollConnection = scrollConnection,
@@ -811,8 +998,32 @@ internal fun BetterIqooApp(
                 settings = settings,
                 onSettingsChange = onSettingsChange,
             )
-
-            else -> when (selectedTab) {
+                    }
+                } else {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pagerGestureOverride(
+                                pagerState = pagerState,
+                                flingBehavior = pagerFlingBehavior,
+                                mode = settings.pagerMode,
+                                enabled = true,
+                            ),
+                        userScrollEnabled = !crossAxisPager,
+                        flingBehavior = pagerFlingBehavior,
+                        pageNestedScrollConnection = if (crossAxisPager) {
+                            PagerGestureNestedScrollConnection
+                        } else {
+                            PagerDefaults.pageNestedScrollConnection(
+                                state = pagerState,
+                                orientation = Orientation.Horizontal,
+                            )
+                        },
+                        overscrollEffect = null,
+                        beyondViewportPageCount = 1,
+                    ) { page ->
+                        when (page) {
                 0 -> HomeScreen(
                     contentPadding = padding,
                     scrollConnection = scrollConnection,
@@ -1130,6 +1341,9 @@ internal fun BetterIqooApp(
                         lastOutput = ""
                     },
                 )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1171,6 +1385,66 @@ internal fun BetterIqooApp(
                     },
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingPillNavigationBar(
+    tabs: List<TabSpec>,
+    selectedTab: Int,
+    onSelect: (Int) -> Unit,
+    badge: (@Composable () -> Unit)?,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .shadow(8.dp, RoundedCornerShape(30.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainer, RoundedCornerShape(30.dp))
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEachIndexed { index, item ->
+                val selected = selectedTab == index
+                val tint = if (selected) {
+                    MiuixTheme.colorScheme.primary
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                }
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onSelect(index) },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    BadgedBox(badge = { if (index == 0) badge?.invoke() }) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Text(
+                        text = item.label,
+                        fontSize = 11.sp,
+                        color = tint,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

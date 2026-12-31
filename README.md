@@ -21,12 +21,20 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 | Tweaking | Placeholder page for planned tuning features (W.I.P.) |
 | 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
 
-The **主题** sub-page mirrors KernelSU's Miuix theme page using Miuix's `ThemeController`:
-light / dark preview cards, a follow-system switch, a Monet (dynamic color) toggle that reveals
-key color, `ThemePaletteStyle` (TonalSpot, Neutral, Vibrant, Expressive, Rainbow, FruitSalad,
-Monochrome, Fidelity, Content) and `ThemeColorSpec` (Spec 2021 / Spec 2025) dropdowns, and a
-pure black AMOLED switch. Without a custom key color the seed comes from the system
-`system_accent1_600` Material You color, so the palette follows the wallpaper.
+The **主题** sub-page mirrors KernelSU's Miuix theme page using Miuix's `ThemeController` and
+blur / glass modules (Miuix 0.9.5-rc08):
+- Light / dark preview cards, a follow-system switch, a Monet (dynamic color) toggle that reveals
+  key color, `ThemePaletteStyle` (TonalSpot, Neutral, Vibrant, Expressive, Rainbow, FruitSalad,
+  Monochrome, Fidelity, Content, Cmf) and `ThemeColorSpec` (Spec 2021 / Spec 2025) dropdowns, and a
+  pure black AMOLED switch. Without a custom key color the seed comes from the system
+  `system_accent1_600` Material You color, so the palette follows the wallpaper.
+- **界面**: `模糊` (glass top bar + glass bottom bar with a live `LayerBackdrop` blur when runtime
+  shaders are supported) and `界面缩放` (global density scale 80%–110%).
+- **导航**: `悬浮底栏` (default Miuix bars or an iOS-style floating pill), `导航栏角标` (badge on
+  Home with the number of active bypass / charging switches), `预测性返回手势` (toggles
+  `ApplicationInfo.setEnableOnBackInvokedCallback` like KernelSU and recreates the activity),
+  `横移返回手势` (predictive back swipe-dismiss animation for sub-pages) and `页面切换手势`
+  (`原生` / `跨轴拦截`, wired to Miuix's `pagerGestureOverride` + `HorizontalPager`).
 
 Destructive actions (force-stop, clear data, disable, uninstall, module disable, reboot,
 shutdown) ask for confirmation in a `WindowDialog`. The top bar shows a per-tab refresh action

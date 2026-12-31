@@ -7,12 +7,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 
@@ -38,6 +41,13 @@ class MainActivity : ComponentActivity() {
             }
             val seed = rememberSeedColor(settings)
             val controller = rememberThemeController(settings, dark, seed)
+            val systemDensity = LocalDensity.current
+            val scaledDensity = remember(systemDensity, settings.pageScale) {
+                Density(
+                    density = systemDensity.density * settings.pageScale.coerceIn(0.8f, 1.1f),
+                    fontScale = systemDensity.fontScale,
+                )
+            }
             MiuixTheme(controller = controller) {
                 val baseColors = MiuixTheme.colorScheme
                 val pureBlack = settings.pureBlack && dark
@@ -45,14 +55,16 @@ class MainActivity : ComponentActivity() {
                     if (pureBlack) baseColors.withPureBlackBackground() else baseColors
                 }
                 MiuixTheme(colors = colors) {
-                    BetterIqooApp(
-                        resumeTick = resumeTick,
-                        settings = settings,
-                        onSettingsChange = { updated ->
-                            settings = updated
-                            AppSettingsStore.save(this, updated)
-                        },
-                    )
+                    CompositionLocalProvider(LocalDensity provides scaledDensity) {
+                        BetterIqooApp(
+                            resumeTick = resumeTick,
+                            settings = settings,
+                            onSettingsChange = { updated ->
+                                settings = updated
+                                AppSettingsStore.save(this, updated)
+                            },
+                        )
+                    }
                 }
             }
         }
