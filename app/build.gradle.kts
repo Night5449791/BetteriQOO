@@ -3,6 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val unifiedKeystorePath = System.getenv("KEYSTORE_PATH")?.trim().orEmpty()
+val unifiedKeystoreFile = unifiedKeystorePath
+    .takeIf { it.isNotEmpty() }
+    ?.let(::file)
+    ?.takeIf { it.isFile }
+
 android {
     namespace = "com.betteriqoo.manager"
     compileSdk {
@@ -33,12 +39,26 @@ android {
         resources.excludes += setOf("META-INF/**")
     }
 
+    signingConfigs {
+        if (unifiedKeystoreFile != null) {
+            create("unified") {
+                storeFile = unifiedKeystoreFile
+                storeType = "PKCS12"
+                storePassword = System.getenv("KEYSTORE_PASS")
+                keyAlias = System.getenv("KEY_ALIAS") ?: "night5449791"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASS")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("unified") ?: signingConfigs.getByName("debug")
         }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("unified")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
