@@ -9,25 +9,33 @@ Reference device data: [`docs/adbresult.md`](docs/adbresult.md),
 
 ## UI
 
-The app uses a KernelSU-Miuix-style **bottom tab layout** with five tabs:
+The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutters, rounded
+`Card` groups with `SwitchPreference` / `SliderPreference` / `ArrowPreference` rows, bottom
+`NavigationBar`) and is split into five tabs:
 
 | Tab | Content |
 |---|---|
-| 设备 | Device status card, KernelSU/Shizuku permissions, battery metrics, KernelSU modules, diagnostics |
-| 旁路 | Bypass status card, switches for bypass / force bypass / stop charging, charge-limit slider, persistence switches |
-| 系统 | Performance & display, network switches, private DNS dropdown, processes/ports, power menu |
-| 应用 | Package input, launch / details / stop / clear / disable / uninstall, package lists |
-| 终端 | Shell command field, execution mode tabs (自动 / Root / Shizuku / 本地), logcat, full output |
+| Home | Root status card, device info, battery metrics, bypass charging controls, charge limit slider, persistence / director switches, KernelSU modules, diagnostics, recent output |
+| Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
+| System | Performance & display, network switches, private DNS dropdown, processes/ports, power menu |
+| Tweaking | Placeholder page for planned tuning features (W.I.P.) |
+| 设置 | Theme mode (跟随系统 / 浅色 / 深色), pure black AMOLED background, default exec mode, KernelSU / Shizuku permission status, and entries to the 应用管理 / 终端 sub-pages |
 
-Actions are exposed as Miuix `Card` + `SwitchPreference` / `SliderPreference` / `ArrowPreference`
-rows instead of button grids. Destructive actions (force-stop, clear data, disable, uninstall,
-module disable, reboot, shutdown) ask for confirmation in a `WindowDialog`. The top bar shows a
-per-tab refresh action and a progress indicator while a task is running; each tab shows its
-latest output at the bottom.
+Destructive actions (force-stop, clear data, disable, uninstall, module disable, reboot,
+shutdown) ask for confirmation in a `WindowDialog`. The top bar shows a per-tab refresh action
+and a progress indicator while a task is running; sub-pages show a back button and hide the
+bottom bar.
+
+Prop writes run `setprop` through the default exec mode selected in 设置 (自动 / Root / Shizuku /
+本地), then read the property back to verify; read-only `ro.*` properties and SELinux denials are
+reported in a snackbar.
 
 ## Features
 
 - Device status dashboard: model, Android, kernel, KernelSU/root, Shizuku, battery, bypass nodes.
+- System property editor: full `getprop` list with built-in descriptions (exact names, prefix
+  rules and namespace fallbacks), search by key/value/description, switch editing for `1`/`0`,
+  text editing for other values, `setprop` + read-back verification.
 - Bypass charging controls (vivo CMS/VFCS):
   - `/sys/class/cms_class/game_bypass_charge_flag`
   - `/sys/class/vfcs_class/debug_force_bypass`
@@ -60,7 +68,7 @@ artifact `betteriqoo-debug-apk`.
 
 - Provider: `rikka.shizuku.ShizukuProvider` (`${applicationId}.shizuku`).
 - UserService: `ShizukuShellService` exposes `IShellService.runShell()` over Shizuku.
-- Open the **设备** tab and tap the **Shizuku** row after Shizuku is running; grant the in-app
+- Open the **设置** tab and tap the **Shizuku** row after Shizuku is running; grant the in-app
   permission prompt. The row state then refreshes to `已就绪`.
 - Root commands work without Shizuku when KernelSU `su` is available.
 

@@ -7,9 +7,13 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color as ComposeColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
@@ -26,10 +30,42 @@ class MainActivity : ComponentActivity() {
         )
         ShizukuBridge.init(this)
         setContent {
-            MiuixTheme(
-                colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
-            ) {
-                BetterIqooApp(resumeTick = resumeTick)
+            var settings by remember { mutableStateOf(AppSettingsStore.load(this)) }
+            val systemDark = isSystemInDarkTheme()
+            val dark = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                )
+            }
+            val baseColors = if (dark) darkColorScheme() else lightColorScheme()
+            val colors = remember(dark, settings.pureBlack) {
+                if (dark && settings.pureBlack) {
+                    baseColors.copy(
+                        background = ComposeColor.Black,
+                        surface = ComposeColor.Black,
+                        surfaceVariant = ComposeColor.Black,
+                        surfaceContainer = ComposeColor(0xFF101010),
+                        surfaceContainerHigh = ComposeColor(0xFF101010),
+                    )
+                } else {
+                    baseColors
+                }
+            }
+            MiuixTheme(colors = colors) {
+                BetterIqooApp(
+                    resumeTick = resumeTick,
+                    settings = settings,
+                    onSettingsChange = { updated ->
+                        settings = updated
+                        AppSettingsStore.save(this, updated)
+                    },
+                )
             }
         }
     }
