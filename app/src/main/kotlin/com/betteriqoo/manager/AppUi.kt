@@ -130,7 +130,6 @@ internal fun BetterIqooApp(
     var propsQuery by rememberSaveable { mutableStateOf("") }
     var propApplying by remember { mutableStateOf<String?>(null) }
     var pkg by rememberSaveable { mutableStateOf("com.vivo.gamecube") }
-    var module by rememberSaveable { mutableStateOf("QSC_Battery") }
     var command by rememberSaveable {
         mutableStateOf("id; getprop ro.product.model; getprop ro.build.version.release")
     }
@@ -599,15 +598,6 @@ internal fun BetterIqooApp(
         return value
     }
 
-    fun safeModule(): String? {
-        val value = module.trim()
-        if (!value.matches(Regex("[A-Za-z0-9_.-]+"))) {
-            reportError("无效模块 ID：$value")
-            return null
-        }
-        return value
-    }
-
     fun requestShizuku() {
         val status = ShizukuBridge.status()
         when {
@@ -981,8 +971,7 @@ internal fun BetterIqooApp(
                     runCmd(
                         "设备与 root 信息",
                         "id; su -v 2>/dev/null; getprop ro.product.model; " +
-                            "getprop ro.build.version.release; uname -a; " +
-                            "ls -ld /data/adb/modules /data/adb/ksud 2>/dev/null; cat /proc/version",
+                            "getprop ro.build.version.release; uname -a; cat /proc/version",
                     )
                 },
                 onClearLog = {
@@ -1031,10 +1020,6 @@ internal fun BetterIqooApp(
                     bypass = bypass,
                     bypassLoaded = bypassLoaded,
                     keepSocValue = keepSocValue,
-                    module = module,
-                    onModuleChange = { module = it },
-                    lastLabel = lastLabel,
-                    lastOutput = lastOutput,
                     onRefresh = { refreshDevice(true) },
                     onToggleBypass = { kind, on -> toggleBypass(kind, on) },
                     onKeepSocChange = { keepSocValue = it },
@@ -1060,92 +1045,6 @@ internal fun BetterIqooApp(
                         } else {
                             setDirector(false)
                         }
-                    },
-                    onBypassDmesg = {
-                        runCmd(
-                            "旁路内核日志",
-                            "dmesg | grep -E 'GAME_BYPASS|game_bypass|byps=' | tail -20",
-                            rootOnly = true,
-                        )
-                    },
-                    onModuleList = {
-                        runCmd(
-                            "KernelSU 模块列表",
-                            "for d in /data/adb/modules/*; do echo \"== \$d\"; " +
-                                "cat \"\$d/module.prop\" 2>/dev/null; " +
-                                "[ -f \"\$d/disable\" ] && echo 'DISABLED'; done",
-                            rootOnly = true,
-                        )
-                    },
-                    onModuleLog = {
-                        safeModule()?.let { m ->
-                            runCmd(
-                                "模块日志 $m",
-                                "tail -100 /data/adb/modules/$m/data/log.log 2>/dev/null",
-                                rootOnly = true,
-                            )
-                        }
-                    },
-                    onDisableModule = {
-                        safeModule()?.let { m ->
-                            askConfirm(
-                                "停用模块",
-                                "停用 $m 后需要重启设备才会生效，确定继续吗？",
-                                "停用",
-                            ) {
-                                runCmd(
-                                    "停用模块 $m",
-                                    "touch /data/adb/modules/$m/disable; ls -l /data/adb/modules/$m",
-                                    rootOnly = true,
-                                )
-                            }
-                        }
-                    },
-                    onEnableModule = {
-                        safeModule()?.let { m ->
-                            askConfirm(
-                                "启用模块",
-                                "启用 $m 后需要重启设备才会生效，确定继续吗？",
-                                "启用",
-                                danger = false,
-                            ) {
-                                runCmd(
-                                    "启用模块 $m",
-                                    "rm -f /data/adb/modules/$m/disable; ls -l /data/adb/modules/$m",
-                                    rootOnly = true,
-                                )
-                            }
-                        }
-                    },
-                    onRootDetails = {
-                        runTask("KernelSU / root 详情") {
-                            if (!rootReady && !Shell.rootAvailable()) {
-                                "[error] 需要 KernelSU root 权限"
-                            } else {
-                                Shell.run(
-                                    "id; su -v 2>/dev/null; getprop ro.product.model; " +
-                                        "getprop ro.build.version.release; uname -a; " +
-                                        "ls -ld /data/adb/modules /data/adb/ksud 2>/dev/null; " +
-                                        "cat /proc/version",
-                                    true,
-                                )
-                            }
-                        }
-                    },
-                    onBatteryDetails = {
-                        runCmd(
-                            "电池与旁路详情",
-                            "dumpsys battery | head -40; echo '--- nodes ---'; " +
-                                "for f in /sys/class/cms_class/game_bypass_charge_flag " +
-                                "/sys/class/cms_class/disable_charge /sys/class/cms_class/keep_soc " +
-                                "/sys/class/cms_class/keep_chg_soc /sys/class/vfcs_class/debug_force_bypass; " +
-                                "do echo \"\$f=\$(cat \$f 2>/dev/null)\"; done; " +
-                                "echo '--- props ---'; getprop | grep -E 'vivo.*bypass|vivo.*charge|persist.vivo.battery'; " +
-                                "echo '--- secure ---'; settings get secure settings_battery_charge_director; " +
-                                "settings get secure settings_battery_charge_director_game_cube; " +
-                                "settings get secure smart_charge_upper_value",
-                            rootOnly = true,
-                        )
                     },
                 )
 

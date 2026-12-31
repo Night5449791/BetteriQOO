@@ -1,6 +1,5 @@
 package com.betteriqoo.manager
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -56,23 +55,6 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun isMiuixDark(): Boolean =
     MiuixTheme.colorScheme.background.luminance() < 0.5f
-
-@Composable
-internal fun MetricCell(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Text(
-            text = value,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.onSurfaceContainer,
-        )
-    }
-}
 
 @Composable
 internal fun RecentOutputSection(label: String, output: String) {

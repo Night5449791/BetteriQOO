@@ -325,7 +325,7 @@ internal fun TerminalScreen(
                 )
                 ArrowPreference(
                     title = "读取设备与 root 信息",
-                    summary = "id、机型、版本与 KernelSU 目录",
+                    summary = "id、机型、版本与内核信息",
                     onClick = onDeviceInfo,
                 )
                 ArrowPreference(

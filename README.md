@@ -15,7 +15,7 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 
 | Tab | Content |
 |---|---|
-| Home | Root status card, device info, battery metrics, bypass charging controls, charge limit slider, persistence / director switches, KernelSU modules, diagnostics, recent output |
+| Home | Compact status card (device, Android, battery, KernelSU / Shizuku), bypass charging controls, charge limit slider, persistence / director switches |
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
 | System | Performance & display, network switches, private DNS dropdown, processes/ports, power menu |
 | Tweaking | Placeholder page for planned tuning features (W.I.P.) |
@@ -36,8 +36,8 @@ blur / glass modules (Miuix 0.9.5-rc08):
   `横移返回手势` (predictive back swipe-dismiss animation for sub-pages) and `页面切换手势`
   (`原生` / `跨轴拦截`, wired to Miuix's `pagerGestureOverride` + `HorizontalPager`).
 
-Destructive actions (force-stop, clear data, disable, uninstall, module disable, reboot,
-shutdown) ask for confirmation in a `WindowDialog`. The top bar shows a per-tab refresh action
+Destructive actions (force-stop, clear data, disable, uninstall, reboot, shutdown) ask for
+confirmation in a `WindowDialog`. The top bar shows a per-tab refresh action
 and a progress indicator while a task is running; sub-pages show a back button and hide the
 bottom bar.
 
@@ -65,7 +65,8 @@ reported in a snackbar.
 - App manager: list packages, package details, launch, force-stop, clear data, disable/enable,
   uninstall.
 - Process/network: process list, listening sockets, IP/routes, Wi-Fi/data toggles, private DNS.
-- KernelSU modules: list module.prop, enable/disable module, QSC_Battery log.
+- Standalone app: no KernelSU module is required. Root (`su`) and Shizuku are only optional
+  shell backends; every feature runs from the app itself.
 - Terminal: root (`su -c`), Shizuku UserService (`uid 2000`), local `sh`, logcat.
 
 ## Build
