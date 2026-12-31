@@ -1,7 +1,8 @@
 # Better iQOO
 
 Local Android device management app for vivo V2445A / iQOO Z10x (OriginOS 15 / Android 15),
-using **KernelSU root** (`su`) first and **Shizuku** shell fallback.
+using **KernelSU root** (`su`) first and **Shizuku** shell fallback. UI is built with
+[Compose Miuix UI](https://github.com/compose-miuix-ui/miuix).
 
 Reference device data: [`docs/adbresult.md`](docs/adbresult.md),
 [`docs/bypass_charging.md`](docs/bypass_charging.md).
