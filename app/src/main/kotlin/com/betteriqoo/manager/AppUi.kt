@@ -104,7 +104,7 @@ internal fun BetterIqooApp(
             TabSpec("Prop", "系统属性编辑", Icons.Rounded.List),
             TabSpec("System", "性能与网络", Icons.Rounded.Tune),
             TabSpec("呼吸灯", "iQOO Z10x 呼吸灯控制", Icons.Rounded.Lightbulb),
-            TabSpec("Tweaking", "实验性调校（W.I.P.）", Icons.Rounded.Build),
+            TabSpec("Tweaking", "Qboost 与 MTK 调频", Icons.Rounded.Build),
             TabSpec("设置", "应用设置与工具", Icons.Rounded.Settings),
         )
     }
