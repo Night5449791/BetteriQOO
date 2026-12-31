@@ -17,6 +17,9 @@ object ShizukuBridge {
     private var userServiceArgs: Shizuku.UserServiceArgs? = null
     private var connection: ServiceConnection? = null
 
+    @Volatile
+    var onPermissionResult: (() -> Unit)? = null
+
     @Synchronized
     fun init(context: Context) {
         if (appContext != null) return
@@ -24,7 +27,7 @@ object ShizukuBridge {
         runCatching {
             Shizuku.addBinderReceivedListenerSticky { }
             Shizuku.addBinderDeadListener { shellService = null }
-            Shizuku.addRequestPermissionResultListener { _, _ -> }
+            Shizuku.addRequestPermissionResultListener { _, _ -> onPermissionResult?.invoke() }
         }
     }
 
@@ -53,13 +56,14 @@ object ShizukuBridge {
         }.getOrElse { "error: ${it.javaClass.simpleName}" }
     }
 
-    fun requestPermission() {
-        runCatching {
-            if (ping() && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                Shizuku.requestPermission(PERMISSION_REQUEST)
-            }
+    fun requestPermission(): Boolean = runCatching {
+        if (ping() && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            Shizuku.requestPermission(PERMISSION_REQUEST)
+            true
+        } else {
+            false
         }
-    }
+    }.getOrDefault(false)
 
     @Synchronized
     private fun bindShellService(): Boolean {

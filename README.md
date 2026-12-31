@@ -7,15 +7,35 @@ using **KernelSU root** (`su`) first and **Shizuku** shell fallback. UI is built
 Reference device data: [`docs/adbresult.md`](docs/adbresult.md),
 [`docs/bypass_charging.md`](docs/bypass_charging.md).
 
+## UI
+
+The app uses a KernelSU-Miuix-style **bottom tab layout** with five tabs:
+
+| Tab | Content |
+|---|---|
+| 设备 | Device status card, KernelSU/Shizuku permissions, battery metrics, KernelSU modules, diagnostics |
+| 旁路 | Bypass status card, switches for bypass / force bypass / stop charging, charge-limit slider, persistence switches |
+| 系统 | Performance & display, network switches, private DNS dropdown, processes/ports, power menu |
+| 应用 | Package input, launch / details / stop / clear / disable / uninstall, package lists |
+| 终端 | Shell command field, execution mode tabs (自动 / Root / Shizuku / 本地), logcat, full output |
+
+Actions are exposed as Miuix `Card` + `SwitchPreference` / `SliderPreference` / `ArrowPreference`
+rows instead of button grids. Destructive actions (force-stop, clear data, disable, uninstall,
+module disable, reboot, shutdown) ask for confirmation in a `WindowDialog`. The top bar shows a
+per-tab refresh action and a progress indicator while a task is running; each tab shows its
+latest output at the bottom.
+
 ## Features
 
 - Device status dashboard: model, Android, kernel, KernelSU/root, Shizuku, battery, bypass nodes.
 - Bypass charging controls (vivo CMS/VFCS):
   - `/sys/class/cms_class/game_bypass_charge_flag`
   - `/sys/class/vfcs_class/debug_force_bypass`
-  - `persist.vivo.*bypass*` properties
-  - `secure settings_battery_charge_director_game_cube`
-  - `keep_soc`, `disable_charge`, `keep_chg_soc`
+  - `persist.vivo.*bypass*` properties (switch reflects `game_bypass_charge_flag`,
+    `game_bypass_charge_support` and `all_bypass_charge_support`)
+  - `secure settings_battery_charge_director_game_cube` (switch)
+  - `keep_soc` slider (80–100%) backed by `keep_soc` and `smart_charge_upper_value`,
+    plus `disable_charge`, `keep_chg_soc` readout
   - dmesg bypass log
 - Power/performance: reboot/recovery/bootloader/shutdown, screen lock/wake, CPU governor,
   animation scales, refresh rate, kill background, force idle.
@@ -40,7 +60,8 @@ artifact `betteriqoo-debug-apk`.
 
 - Provider: `rikka.shizuku.ShizukuProvider` (`${applicationId}.shizuku`).
 - UserService: `ShizukuShellService` exposes `IShellService.runShell()` over Shizuku.
-- Tap **Shizuku 请求权限** in the app after Shizuku is running; grant the permission prompt.
+- Open the **设备** tab and tap the **Shizuku** row after Shizuku is running; grant the in-app
+  permission prompt. The row state then refreshes to `已就绪`.
 - Root commands work without Shizuku when KernelSU `su` is available.
 
 ## Notes
