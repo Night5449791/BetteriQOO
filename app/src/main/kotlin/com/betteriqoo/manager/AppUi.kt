@@ -101,7 +101,7 @@ internal fun BetterIqooApp(
         listOf(
             TabSpec("Home", "设备概览", Icons.Rounded.Home),
             TabSpec("Prop", "系统属性编辑", Icons.Rounded.List),
-            TabSpec("System", "性能、网络与电源", Icons.Rounded.Tune),
+            TabSpec("System", "性能、网络与灯效", Icons.Rounded.Tune),
             TabSpec("Tweaking", "实验性调校（W.I.P.）", Icons.Rounded.Build),
             TabSpec("设置", "应用设置与工具", Icons.Rounded.Settings),
         )
@@ -585,6 +585,24 @@ internal fun BetterIqooApp(
                     parseKeepSocValue(parsed.keepSoc)?.let { keepSocValue = it }
                 } else {
                     bypass = bypass.copy(directorOn = previous.directorOn)
+                }
+            },
+        )
+    }
+
+    fun applyBreathMode(mode: BreathMode) {
+        runTask(
+            label = "呼吸灯 → ${mode.label}",
+            block = {
+                if (!rootReady && !Shell.rootAvailable()) {
+                    "[error] 需要 KernelSU root 权限"
+                } else {
+                    Shell.run(BreathingLight.buildCommand(mode), true)
+                }
+            },
+            onDone = { out ->
+                if (!out.contains("[error]") && !out.contains("[exit ")) {
+                    onSettingsChange(latestSettings.copy(breathMode = mode))
                 }
             },
         )
@@ -1091,28 +1109,6 @@ internal fun BetterIqooApp(
                     },
                     lastLabel = lastLabel,
                     lastOutput = lastOutput,
-                    onReboot = { reason ->
-                        val label = if (reason.isEmpty()) "重启设备" else "重启到 $reason"
-                        val extra = when (reason) {
-                            "recovery" -> "设备将进入 Recovery 模式，可能需要手动重启回到系统。"
-                            "bootloader" -> "设备将进入 Bootloader 模式，可能需要手动重启回到系统。"
-                            else -> "设备会立即重启。"
-                        }
-                        askConfirm(label, "确定要$label 吗？$extra", "重启") {
-                            runCmd(
-                                label,
-                                if (reason.isEmpty()) "reboot" else "reboot $reason",
-                                rootOnly = true,
-                            )
-                        }
-                    },
-                    onShutdown = {
-                        askConfirm("关机", "确定要关机吗？设备会立即断电。", "关机") {
-                            runCmd("关机", "svc power shutdown", rootOnly = true)
-                        }
-                    },
-                    onLock = { runCmd("立即锁屏", "input keyevent 26") },
-                    onWake = { runCmd("唤醒屏幕", "input keyevent 224") },
                     onToggleCpu = {
                         val prev = system.governor
                         val next = if (system.governorIsPerformance) "schedutil" else "performance"
@@ -1143,6 +1139,9 @@ internal fun BetterIqooApp(
                     onHighTempBrightness = { on -> applyPerfTool(PerfTool.HIGH_TEMP_BRIGHTNESS, on) },
                     gpuFull = settings.gpuFull,
                     onGpuFull = { on -> applyPerfTool(PerfTool.GPU_FULL, on) },
+                    breathMode = settings.breathMode,
+                    breathSupported = BreathingLight.isSupportedDevice(),
+                    onBreathMode = { mode -> applyBreathMode(mode) },
                     onRefresh120 = { on ->
                         val prev = system.refresh120
                         applySystemChange(

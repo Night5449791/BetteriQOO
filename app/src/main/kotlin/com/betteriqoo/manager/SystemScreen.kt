@@ -39,10 +39,6 @@ internal fun SystemScreen(
     onDirector: (Boolean) -> Unit,
     lastLabel: String,
     lastOutput: String,
-    onReboot: (String) -> Unit,
-    onShutdown: () -> Unit,
-    onLock: () -> Unit,
-    onWake: () -> Unit,
     onToggleCpu: () -> Unit,
     onAnimations: (Boolean) -> Unit,
     hwuiAccel: Boolean,
@@ -51,6 +47,9 @@ internal fun SystemScreen(
     onHighTempBrightness: (Boolean) -> Unit,
     gpuFull: Boolean,
     onGpuFull: (Boolean) -> Unit,
+    breathMode: BreathMode,
+    breathSupported: Boolean,
+    onBreathMode: (BreathMode) -> Unit,
     onRefresh120: (Boolean) -> Unit,
     onWifi: (Boolean) -> Unit,
     onData: (Boolean) -> Unit,
@@ -287,44 +286,25 @@ internal fun SystemScreen(
             }
         }
 
-        item { SectionTitle("电源") }
+        item { SectionTitle("呼吸灯") }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                ArrowPreference(
-                    title = "重启设备",
-                    summary = if (rootReady) "普通重启" else "需要 KernelSU root 权限",
-                    onClick = { onReboot("") },
-                    enabled = rootReady,
-                )
-                ArrowPreference(
-                    title = "重启到 Recovery",
-                    summary = if (rootReady) "reboot recovery" else "需要 KernelSU root 权限",
-                    onClick = { onReboot("recovery") },
-                    enabled = rootReady,
-                )
-                ArrowPreference(
-                    title = "重启到 Bootloader",
-                    summary = if (rootReady) "reboot bootloader" else "需要 KernelSU root 权限",
-                    onClick = { onReboot("bootloader") },
-                    enabled = rootReady,
-                )
-                ArrowPreference(
-                    title = "关机",
-                    summary = if (rootReady) "svc power shutdown" else "需要 KernelSU root 权限",
-                    onClick = onShutdown,
-                    enabled = rootReady,
-                )
-                ArrowPreference(
-                    title = "立即锁屏",
-                    summary = "input keyevent 26",
-                    onClick = onLock,
-                    enabled = canAuto,
-                )
-                ArrowPreference(
-                    title = "唤醒屏幕",
-                    summary = "input keyevent 224",
-                    onClick = onWake,
-                    enabled = canAuto,
+                OverlayDropdownPreference(
+                    items = BreathMode.entries.map { it.label },
+                    selectedIndex = breathMode.ordinal.coerceIn(0, BreathMode.entries.lastIndex),
+                    title = "呼吸灯模式",
+                    summary = when {
+                        !breathSupported ->
+                            "仅支持 iQOO Z10x（当前机型：${android.os.Build.MODEL}），已禁用"
+                        !rootReady -> "需要 KernelSU root 权限"
+                        breathMode == BreathMode.OFF -> "已关闭"
+                        breathMode == BreathMode.CONSTANT -> "常亮（led_on）"
+                        else -> "呼吸灯（led_breath）"
+                    },
+                    enabled = breathSupported && rootReady,
+                    onSelectedIndexChange = { index ->
+                        onBreathMode(BreathMode.entries.getOrElse(index) { BreathMode.OFF })
+                    },
                 )
             }
         }

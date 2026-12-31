@@ -29,6 +29,7 @@ internal data class AppSettings(
     val hwuiAccel: Boolean = false,
     val highTempBrightness: Boolean = false,
     val gpuFull: Boolean = false,
+    val breathMode: BreathMode = BreathMode.OFF,
 )
 
 internal object AppSettingsStore {
@@ -50,6 +51,7 @@ internal object AppSettingsStore {
     private const val KEY_HWUI_ACCEL = "hwui_accel"
     private const val KEY_HIGH_TEMP_BRIGHTNESS = "high_temp_brightness"
     private const val KEY_GPU_FULL = "gpu_full"
+    private const val KEY_BREATH_MODE = "breath_mode"
 
     fun load(context: Context): AppSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -99,6 +101,11 @@ internal object AppSettingsStore {
             hwuiAccel = prefs.getBoolean(KEY_HWUI_ACCEL, false),
             highTempBrightness = prefs.getBoolean(KEY_HIGH_TEMP_BRIGHTNESS, false),
             gpuFull = prefs.getBoolean(KEY_GPU_FULL, false),
+            breathMode = runCatching {
+                BreathMode.valueOf(
+                    prefs.getString(KEY_BREATH_MODE, BreathMode.OFF.name) ?: BreathMode.OFF.name,
+                )
+            }.getOrDefault(BreathMode.OFF),
         )
     }
 
@@ -122,6 +129,7 @@ internal object AppSettingsStore {
             .putBoolean(KEY_HWUI_ACCEL, settings.hwuiAccel)
             .putBoolean(KEY_HIGH_TEMP_BRIGHTNESS, settings.highTempBrightness)
             .putBoolean(KEY_GPU_FULL, settings.gpuFull)
+            .putString(KEY_BREATH_MODE, settings.breathMode.name)
             .apply()
     }
 }

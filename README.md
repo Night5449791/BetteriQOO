@@ -18,7 +18,7 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 |---|---|
 | Home | Minimal status card only (device, Android, battery, KernelSU / Shizuku); no controls |
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
-| System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, performance tweaks (硬件合成加速 / 解除高温降亮度 / 满血显卡), network switches, private DNS dropdown, processes/ports, power menu |
+| System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, performance tweaks (硬件合成加速 / 解除高温降亮度 / 满血显卡), breathing light (呼吸灯, iQOO Z10x only), network switches, private DNS dropdown, processes/ports |
 | Tweaking | Placeholder page for planned tuning features (W.I.P.) |
 | 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
 
@@ -61,8 +61,9 @@ reported in a snackbar.
   - `keep_soc` slider (80–100%) backed by `keep_soc` and `smart_charge_upper_value`,
     plus `disable_charge`, `keep_chg_soc` readout
   - dmesg bypass log
-- Power/performance: reboot/recovery/bootloader/shutdown, screen lock/wake, CPU governor,
-  animation scales, refresh rate, kill background, force idle.
+- Performance: CPU governor, animation scales, refresh rate, kill background, force idle.
+- Breathing light (iQOO Z10x / V2445A only, root required): 关闭 / 常亮 / 呼吸灯 via
+  `/sys/class/leds/led_breathe_vivo` (`led_on`, `led_breath`); disabled on other models.
 - Performance tweaks (under System → 性能调校): 硬件合成加速 (`debug.sf.hw`),
   解除高温降亮度 (`pem_htp_level`, `brightness_for_pem`, `lock_screen_bright_on`), 满血显卡
   (vivo graphics `system` keys). Each command validates that its key exists on the device first
