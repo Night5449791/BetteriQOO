@@ -1,5 +1,7 @@
 package com.betteriqoo.manager
 
+import android.util.Log
+
 /**
  * JNI bridge to the Rust core (`libbetteriqoo_core.so`).
  *
@@ -7,8 +9,13 @@ package com.betteriqoo.manager
  * or throws, so the app keeps working on ABIs without a prebuilt `.so`.
  */
 internal object RustCore {
+    private const val TAG = "RustCore"
+
     val available: Boolean by lazy {
-        runCatching { System.loadLibrary("betteriqoo_core") }.isSuccess
+        runCatching { System.loadLibrary("betteriqoo_core") }
+            .onSuccess { Log.i(TAG, "libbetteriqoo_core loaded") }
+            .onFailure { Log.w(TAG, "libbetteriqoo_core unavailable: ${it.message}") }
+            .isSuccess
     }
 
     external fun nativeRunShell(command: String, root: Boolean, timeoutSecs: Long): String
@@ -21,22 +28,25 @@ internal object RustCore {
 
     external fun nativeParseProps(text: String): Array<String>?
 
+    private inline fun <T> nativeCall(name: String, block: () -> T): T? {
+        if (!available) return null
+        return runCatching(block)
+            .onFailure { Log.w(TAG, "$name failed: ${it.javaClass.simpleName}: ${it.message}") }
+            .getOrNull()
+    }
+
     fun runShell(command: String, root: Boolean, timeoutSecs: Long): String? =
-        if (available) runCatching { nativeRunShell(command, root, timeoutSecs) }.getOrNull() else null
+        nativeCall("runShell") { nativeRunShell(command, root, timeoutSecs) }
 
     fun rootAvailable(): Boolean? =
-        if (available) runCatching { nativeRootAvailable() }.getOrNull() else null
+        nativeCall("rootAvailable") { nativeRootAvailable() }
 
     fun parseBypass(text: String): Array<String>? =
-        if (available) runCatching { nativeParseBypass(text) }.getOrNull() else null
+        nativeCall("parseBypass") { nativeParseBypass(text) }
 
     fun parseKeepSoc(raw: String): Float? =
-        if (available) {
-            runCatching { nativeParseKeepSoc(raw) }.getOrNull()?.takeIf { it >= 0f }
-        } else {
-            null
-        }
+        nativeCall("parseKeepSoc") { nativeParseKeepSoc(raw) }?.takeIf { it >= 0f }
 
     fun parseProps(text: String): Array<String>? =
-        if (available) runCatching { nativeParseProps(text) }.getOrNull() else null
+        nativeCall("parseProps") { nativeParseProps(text) }
 }
