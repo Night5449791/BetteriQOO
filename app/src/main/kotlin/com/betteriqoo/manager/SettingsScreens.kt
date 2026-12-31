@@ -28,7 +28,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -40,6 +39,7 @@ internal fun SettingsScreen(
     onSettingsChange: (AppSettings) -> Unit,
     onRefreshDevice: () -> Unit,
     onRequestShizuku: () -> Unit,
+    onOpenTheme: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenTerminal: () -> Unit,
     onClearLog: () -> Unit,
@@ -55,24 +55,10 @@ internal fun SettingsScreen(
         item { SectionTitle("外观") }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                OverlayDropdownPreference(
-                    items = ThemeMode.entries.map { it.label },
-                    selectedIndex = settings.themeMode.ordinal,
-                    title = "主题模式",
-                    summary = "跟随系统、浅色或深色界面",
-                    onSelectedIndexChange = { index ->
-                        onSettingsChange(
-                            settings.copy(
-                                themeMode = ThemeMode.entries.getOrElse(index) { ThemeMode.SYSTEM },
-                            ),
-                        )
-                    },
-                )
-                SwitchPreference(
-                    checked = settings.pureBlack,
-                    onCheckedChange = { on -> onSettingsChange(settings.copy(pureBlack = on)) },
-                    title = "纯黑背景",
-                    summary = "深色模式下使用纯黑背景（AMOLED）",
+                ArrowPreference(
+                    title = "主题",
+                    summary = themeSummary(settings),
+                    onClick = onOpenTheme,
                 )
             }
         }

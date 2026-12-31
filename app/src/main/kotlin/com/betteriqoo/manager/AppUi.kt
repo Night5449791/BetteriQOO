@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 
 private const val SUB_APPS = "apps"
 private const val SUB_TERMINAL = "terminal"
+private const val SUB_THEME = "theme"
 
 @Composable
 internal fun BetterIqooApp(
@@ -610,11 +611,13 @@ internal fun BetterIqooApp(
     val barTitle = when (subScreen) {
         SUB_APPS -> "应用管理"
         SUB_TERMINAL -> "终端"
+        SUB_THEME -> "主题"
         else -> if (selectedTab == 0) "Better iQOO" else tab.label
     }
     val barSubtitle = when (subScreen) {
         SUB_APPS -> "启动、停用、卸载与包信息"
         SUB_TERMINAL -> "Shell 命令与 Logcat"
+        SUB_THEME -> "Miuix 配色与外观"
         else -> tab.subtitle
     }
 
@@ -800,6 +803,13 @@ internal fun BetterIqooApp(
                     lastLabel = ""
                     lastOutput = ""
                 },
+            )
+
+            SUB_THEME -> ThemeScreen(
+                contentPadding = padding,
+                scrollConnection = scrollConnection,
+                settings = settings,
+                onSettingsChange = onSettingsChange,
             )
 
             else -> when (selectedTab) {
@@ -1111,6 +1121,7 @@ internal fun BetterIqooApp(
                     onSettingsChange = onSettingsChange,
                     onRefreshDevice = { refreshDevice(true) },
                     onRequestShizuku = { requestShizuku() },
+                    onOpenTheme = { subScreen = SUB_THEME },
                     onOpenApps = { subScreen = SUB_APPS },
                     onOpenTerminal = { subScreen = SUB_TERMINAL },
                     onClearLog = {

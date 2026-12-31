@@ -19,7 +19,14 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
 | System | Performance & display, network switches, private DNS dropdown, processes/ports, power menu |
 | Tweaking | Placeholder page for planned tuning features (W.I.P.) |
-| 设置 | Theme mode (跟随系统 / 浅色 / 深色), pure black AMOLED background, default exec mode, KernelSU / Shizuku permission status, and entries to the 应用管理 / 终端 sub-pages |
+| 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
+
+The **主题** sub-page mirrors KernelSU's Miuix theme page using Miuix's `ThemeController`:
+light / dark preview cards, a follow-system switch, a Monet (dynamic color) toggle that reveals
+key color, `ThemePaletteStyle` (TonalSpot, Neutral, Vibrant, Expressive, Rainbow, FruitSalad,
+Monochrome, Fidelity, Content) and `ThemeColorSpec` (Spec 2021 / Spec 2025) dropdowns, and a
+pure black AMOLED switch. Without a custom key color the seed comes from the system
+`system_accent1_600` Material You color, so the palette follows the wallpaper.
 
 Destructive actions (force-stop, clear data, disable, uninstall, module disable, reboot,
 shutdown) ask for confirmation in a `WindowDialog`. The top bar shows a per-tab refresh action

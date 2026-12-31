@@ -13,10 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color as ComposeColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -32,40 +29,31 @@ class MainActivity : ComponentActivity() {
         setContent {
             var settings by remember { mutableStateOf(AppSettingsStore.load(this)) }
             val systemDark = isSystemInDarkTheme()
-            val dark = when (settings.themeMode) {
-                ThemeMode.SYSTEM -> systemDark
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
+            val dark = settings.resolveDark(systemDark)
             LaunchedEffect(dark) {
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                     navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
                 )
             }
-            val baseColors = if (dark) darkColorScheme() else lightColorScheme()
-            val colors = remember(dark, settings.pureBlack) {
-                if (dark && settings.pureBlack) {
-                    baseColors.copy(
-                        background = ComposeColor.Black,
-                        surface = ComposeColor.Black,
-                        surfaceVariant = ComposeColor.Black,
-                        surfaceContainer = ComposeColor(0xFF101010),
-                        surfaceContainerHigh = ComposeColor(0xFF101010),
-                    )
-                } else {
-                    baseColors
+            val seed = rememberSeedColor(settings)
+            val controller = rememberThemeController(settings, dark, seed)
+            MiuixTheme(controller = controller) {
+                val baseColors = MiuixTheme.colorScheme
+                val pureBlack = settings.pureBlack && dark
+                val colors = remember(baseColors, pureBlack) {
+                    if (pureBlack) baseColors.withPureBlackBackground() else baseColors
                 }
-            }
-            MiuixTheme(colors = colors) {
-                BetterIqooApp(
-                    resumeTick = resumeTick,
-                    settings = settings,
-                    onSettingsChange = { updated ->
-                        settings = updated
-                        AppSettingsStore.save(this, updated)
-                    },
-                )
+                MiuixTheme(colors = colors) {
+                    BetterIqooApp(
+                        resumeTick = resumeTick,
+                        settings = settings,
+                        onSettingsChange = { updated ->
+                            settings = updated
+                            AppSettingsStore.save(this, updated)
+                        },
+                    )
+                }
             }
         }
     }
