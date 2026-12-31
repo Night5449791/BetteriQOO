@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -101,7 +102,8 @@ internal fun BetterIqooApp(
         listOf(
             TabSpec("Home", "设备概览", Icons.Rounded.Home),
             TabSpec("Prop", "系统属性编辑", Icons.Rounded.List),
-            TabSpec("System", "性能、网络与灯效", Icons.Rounded.Tune),
+            TabSpec("System", "性能与网络", Icons.Rounded.Tune),
+            TabSpec("呼吸灯", "iQOO Z10x 呼吸灯控制", Icons.Rounded.Lightbulb),
             TabSpec("Tweaking", "实验性调校（W.I.P.）", Icons.Rounded.Build),
             TabSpec("设置", "应用设置与工具", Icons.Rounded.Settings),
         )
@@ -769,7 +771,7 @@ internal fun BetterIqooApp(
                                 size = 18.dp,
                             )
                         }
-                        if (subScreen == null && (selectedTab == 0 || selectedTab == 1 || selectedTab == 2 || selectedTab == 4)) {
+                        if (subScreen == null && (selectedTab == 0 || selectedTab == 1 || selectedTab == 2 || selectedTab == 5)) {
                             GlassIconButton(
                                 onClick = {
                                     if (busyCount == 0 && !propsLoading) {
@@ -821,7 +823,7 @@ internal fun BetterIqooApp(
                                 size = 18.dp,
                             )
                         }
-                        if (subScreen == null && (selectedTab == 0 || selectedTab == 1 || selectedTab == 2 || selectedTab == 4)) {
+                        if (subScreen == null && (selectedTab == 0 || selectedTab == 1 || selectedTab == 2 || selectedTab == 5)) {
                             IconButton(
                                 onClick = {
                                     when (selectedTab) {
@@ -1139,9 +1141,6 @@ internal fun BetterIqooApp(
                     onHighTempBrightness = { on -> applyPerfTool(PerfTool.HIGH_TEMP_BRIGHTNESS, on) },
                     gpuFull = settings.gpuFull,
                     onGpuFull = { on -> applyPerfTool(PerfTool.GPU_FULL, on) },
-                    breathMode = settings.breathMode,
-                    breathSupported = BreathingLight.isSupportedDevice(),
-                    onBreathMode = { mode -> applyBreathMode(mode) },
                     onRefresh120 = { on ->
                         val prev = system.refresh120
                         applySystemChange(
@@ -1244,7 +1243,16 @@ internal fun BetterIqooApp(
                     },
                 )
 
-                3 -> TweakingScreen(
+                3 -> BreathScreen(
+                    contentPadding = padding,
+                    scrollConnection = scrollConnection,
+                    breathMode = settings.breathMode,
+                    breathSupported = BreathingLight.isSupportedDevice(),
+                    rootReady = rootReady,
+                    onBreathMode = { mode -> applyBreathMode(mode) },
+                )
+
+                4 -> TweakingScreen(
                     contentPadding = padding,
                     scrollConnection = scrollConnection,
                 )
@@ -1344,6 +1352,7 @@ private fun FloatingPillNavigationBar(
                 } else {
                     MiuixTheme.colorScheme.onSurfaceVariantSummary
                 }
+                val compact = tabs.size > 5
                 Column(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
@@ -1352,7 +1361,7 @@ private fun FloatingPillNavigationBar(
                             role = Role.Tab,
                             onClick = { onSelect(index) },
                         )
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = if (compact) 8.dp else 14.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     BadgedBox(badge = { if (index == 0) badge?.invoke() }) {
@@ -1365,7 +1374,7 @@ private fun FloatingPillNavigationBar(
                     }
                     Text(
                         text = item.label,
-                        fontSize = 11.sp,
+                        fontSize = if (compact) 10.sp else 11.sp,
                         color = tint,
                         maxLines = 1,
                     )

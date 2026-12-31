@@ -18,7 +18,8 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 |---|---|
 | Home | Minimal status card only (device, Android, battery, KernelSU / Shizuku); no controls |
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
-| System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, performance tweaks (硬件合成加速 / 解除高温降亮度 / 满血显卡), breathing light (呼吸灯, iQOO Z10x only), network switches, private DNS dropdown, processes/ports |
+| System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, performance tweaks (硬件合成加速 / 解除高温降亮度 / 满血显卡), network switches, private DNS dropdown, processes/ports |
+| 呼吸灯 | Breathing light mode for iQOO Z10x / V2445A only (关闭 / 常亮 / 呼吸灯, root required); disabled on other models |
 | Tweaking | Placeholder page for planned tuning features (W.I.P.) |
 | 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
 

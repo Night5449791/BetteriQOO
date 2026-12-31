@@ -47,9 +47,6 @@ internal fun SystemScreen(
     onHighTempBrightness: (Boolean) -> Unit,
     gpuFull: Boolean,
     onGpuFull: (Boolean) -> Unit,
-    breathMode: BreathMode,
-    breathSupported: Boolean,
-    onBreathMode: (BreathMode) -> Unit,
     onRefresh120: (Boolean) -> Unit,
     onWifi: (Boolean) -> Unit,
     onData: (Boolean) -> Unit,
@@ -282,29 +279,6 @@ internal fun SystemScreen(
                     summary = "dumpsys deviceidle force-idle（需要 root，执行前会确认）",
                     onClick = onDoze,
                     enabled = loaded && rootReady,
-                )
-            }
-        }
-
-        item { SectionTitle("呼吸灯") }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                OverlayDropdownPreference(
-                    items = BreathMode.entries.map { it.label },
-                    selectedIndex = breathMode.ordinal.coerceIn(0, BreathMode.entries.lastIndex),
-                    title = "呼吸灯模式",
-                    summary = when {
-                        !breathSupported ->
-                            "仅支持 iQOO Z10x（当前机型：${android.os.Build.MODEL}），已禁用"
-                        !rootReady -> "需要 KernelSU root 权限"
-                        breathMode == BreathMode.OFF -> "已关闭"
-                        breathMode == BreathMode.CONSTANT -> "常亮（led_on）"
-                        else -> "呼吸灯（led_breath）"
-                    },
-                    enabled = breathSupported && rootReady,
-                    onSelectedIndexChange = { index ->
-                        onBreathMode(BreathMode.entries.getOrElse(index) { BreathMode.OFF })
-                    },
                 )
             }
         }
