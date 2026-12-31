@@ -45,11 +45,12 @@ jobs:
         run: cargo test --manifest-path rust/Cargo.toml
 
       - name: Build Rust core for Android
+        working-directory: rust
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
-            -o app/src/main/jniLibs build --release --manifest-path rust/Cargo.toml
+            -o ../app/src/main/jniLibs build --release
 
       - name: Decode unified Android signing keystore
         if: ${{ github.event_name != 'pull_request' }}
