@@ -40,12 +40,22 @@ internal data class PropEntry(
 internal fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
 internal fun parseProps(text: String): List<PropEntry> {
-    val regex = Regex("^\\[([^\\]]+)\\]: \\[(.*)\\]$")
     val result = ArrayList<PropEntry>(4096)
-    text.lineSequence().forEach { line ->
-        val match = regex.matchEntire(line) ?: return@forEach
-        val key = match.groupValues[1]
-        result += PropEntry(key, match.groupValues[2], describeProp(key))
+    val native = RustCore.parseProps(text)
+    if (native != null) {
+        var index = 0
+        while (index + 1 < native.size) {
+            val key = native[index]
+            result += PropEntry(key, native[index + 1], describeProp(key))
+            index += 2
+        }
+    } else {
+        val regex = Regex("^\\[([^\\]]+)\\]: \\[(.*)\\]$")
+        text.lineSequence().forEach { line ->
+            val match = regex.matchEntire(line) ?: return@forEach
+            val key = match.groupValues[1]
+            result += PropEntry(key, match.groupValues[2], describeProp(key))
+        }
     }
     return result.sortedBy { it.key.lowercase() }
 }

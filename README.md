@@ -2,7 +2,8 @@
 
 Local Android device management app for vivo V2445A / iQOO Z10x (OriginOS 15 / Android 15),
 using **KernelSU root** (`su`) first and **Shizuku** shell fallback. UI is built with
-[Compose Miuix UI](https://github.com/compose-miuix-ui/miuix).
+[Compose Miuix UI](https://github.com/compose-miuix-ui/miuix), and the core shell / parsing
+logic lives in a **Rust** native library (`rust/`, loaded over JNI via `RustCore`).
 
 Reference device data: [`docs/adbresult.md`](docs/adbresult.md),
 [`docs/bypass_charging.md`](docs/bypass_charging.md).
@@ -68,6 +69,21 @@ reported in a snackbar.
 - Standalone app: no KernelSU module is required. Root (`su`) and Shizuku are only optional
   shell backends; every feature runs from the app itself.
 - Terminal: root (`su -c`), Shizuku UserService (`uid 2000`), local `sh`, logcat.
+
+## Rust core
+
+`rust/` is a `cdylib` crate (`libbetteriqoo_core.so`) exposing JNI methods on
+`com.betteriqoo.manager.RustCore`:
+
+- `nativeRunShell` — runs `su -c` / `sh -c` with a timeout, merged output and `[exit N]` suffix
+- `nativeRootAvailable` — `su -c id` check
+- `nativeParseBypass` — parses `readBypassCommand()` output
+- `nativeParseKeepSoc` — extracts the 80–100 charge limit
+- `nativeParseProps` — parses `getprop` output into key/value pairs
+
+Kotlin falls back to the previous Kotlin implementations if the library is missing or a JNI call
+fails. CI builds the library with `cargo-ndk` for `arm64-v8a`, `armeabi-v7a` and `x86_64` into
+`app/src/main/jniLibs` before Gradle packages the APK.
 
 ## Build
 

@@ -48,6 +48,7 @@ object Shell {
     }
 
     fun run(command: String, root: Boolean): String {
+        RustCore.runShell(command, root, 25)?.let { return it }
         val result = exec(command, root)
         var out = result.output.trim()
         if (result.exit != 0) {
@@ -58,6 +59,7 @@ object Shell {
     }
 
     fun rootAvailable(): Boolean {
+        RustCore.rootAvailable()?.let { return it }
         val result = exec("id", true, 8)
         return result.exit == 0 && result.output.contains("uid=0")
     }

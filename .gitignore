@@ -1,3 +1,5 @@
+workspace
+
 .gradle/
 build/
 app/build/
@@ -10,3 +12,6 @@ local.properties
 *.keystore
 *.p12
 *.pfx
+
+rust/target/
+app/src/main/jniLibs/

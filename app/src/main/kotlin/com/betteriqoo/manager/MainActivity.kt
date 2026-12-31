@@ -244,6 +244,17 @@ internal fun readBypassCommand(): String =
         "echo director=\$(settings get secure settings_battery_charge_director_game_cube)"
 
 internal fun parseBypass(text: String): BypassState? {
+    RustCore.parseBypass(text)?.takeIf { it.size == 7 }?.let { parts ->
+        return BypassState(
+            game = parts[0],
+            debugForce = parts[1],
+            disableCharge = parts[2],
+            keepSoc = parts[3],
+            keepChgSoc = parts[4],
+            persistOn = parts[5] == "1",
+            directorOn = parts[6] == "1",
+        )
+    }
     val kv = parseKv(text)
     val game = kv["game"]?.trim().orEmpty()
     val debug = kv["debug"]?.trim().orEmpty()
@@ -264,7 +275,8 @@ internal fun parseBypass(text: String): BypassState? {
 
 /** Extracts the 80–100 charge limit from plain values or composite `vote:80,6:80,` output. */
 internal fun parseKeepSocValue(raw: String): Float? =
-    Regex("\\d{2,3}").find(raw)?.value?.toFloatOrNull()?.coerceIn(80f, 100f)
+    RustCore.parseKeepSoc(raw)
+        ?: Regex("\\d{2,3}").find(raw)?.value?.toFloatOrNull()?.coerceIn(80f, 100f)
 
 internal fun loadBypass(): BypassState? {
     val out = Shell.run(readBypassCommand(), true)
