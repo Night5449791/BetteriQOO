@@ -34,10 +34,10 @@ internal object BreathingLight {
                 "cd $dir && echo 0 > led_on && echo 0 > led_breath && " +
                     "echo '0 0 0' > led_on_multi && echo '0 0 0' > led_breath_multi && echo OK"
             BreathMode.CONSTANT ->
-                "cd $dir && echo 0 > led_breath && echo 0 > led_breath_multi && " +
+                "cd $dir && echo 0 > led_breath && echo '0 0 0' > led_breath_multi && " +
                     "echo '0 0 0' > led_on_multi && echo 1 > led_on && echo OK"
             BreathMode.BREATHING ->
-                "cd $dir && echo 0 > led_on && echo 0 > led_on_multi && " +
+                "cd $dir && echo 0 > led_on && echo '0 0 0' > led_on_multi && " +
                     "echo '0 0 0' > led_breath_multi && echo 1 > led_breath && echo OK"
         }
     }
