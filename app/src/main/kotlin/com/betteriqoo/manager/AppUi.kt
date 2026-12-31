@@ -118,7 +118,7 @@ internal fun BetterIqooApp(resumeTick: Int) {
         confirmRequest = ConfirmRequest(title, message, confirmLabel, action)
     }
 
-    fun runTask(label: String, block: () -> String, onDone: ((String) -> Unit)? = null) {
+    fun runTask(label: String, onDone: ((String) -> Unit)? = null, block: () -> String) {
         append("▶ $label")
         lastLabel = label
         lastOutput = "执行中…"
