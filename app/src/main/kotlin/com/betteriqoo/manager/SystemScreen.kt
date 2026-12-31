@@ -45,6 +45,12 @@ internal fun SystemScreen(
     onWake: () -> Unit,
     onToggleCpu: () -> Unit,
     onAnimations: (Boolean) -> Unit,
+    hwuiAccel: Boolean,
+    onHwuiAccel: (Boolean) -> Unit,
+    highTempBrightness: Boolean,
+    onHighTempBrightness: (Boolean) -> Unit,
+    gpuFull: Boolean,
+    onGpuFull: (Boolean) -> Unit,
     onRefresh120: (Boolean) -> Unit,
     onWifi: (Boolean) -> Unit,
     onData: (Boolean) -> Unit,
@@ -179,6 +185,33 @@ internal fun SystemScreen(
                     title = "读取 CPU 频率与负载",
                     summary = "scaling_governor 与 /proc/loadavg",
                     onClick = onCpuInfo,
+                )
+            }
+        }
+
+        item { SectionTitle("Motion 调校") }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SwitchPreference(
+                    checked = hwuiAccel,
+                    onCheckedChange = onHwuiAccel,
+                    title = "硬件合成加速",
+                    summary = "debug.sf.hw / debug.sf.latch_unsignaled（仅写入设备已有属性）",
+                    enabled = settingEnabled,
+                )
+                SwitchPreference(
+                    checked = highTempBrightness,
+                    onCheckedChange = onHighTempBrightness,
+                    title = "解除高温降亮度",
+                    summary = "pem_htp_level / brightness_for_pem / lock_screen_bright_on（仅写入设备已有键）",
+                    enabled = settingEnabled,
+                )
+                SwitchPreference(
+                    checked = gpuFull,
+                    onCheckedChange = onGpuFull,
+                    title = "满血显卡",
+                    summary = "vivo 图形加速相关 system 设置（仅写入设备已有键）",
+                    enabled = settingEnabled,
                 )
             }
         }

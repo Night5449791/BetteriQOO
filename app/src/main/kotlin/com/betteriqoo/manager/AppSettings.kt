@@ -26,6 +26,9 @@ internal data class AppSettings(
     val predictiveBack: Boolean = true,
     val swipeDismiss: Boolean = true,
     val pagerMode: PagerInterceptionMode = PagerInterceptionMode.CrossAxis,
+    val hwuiAccel: Boolean = false,
+    val highTempBrightness: Boolean = false,
+    val gpuFull: Boolean = false,
 )
 
 internal object AppSettingsStore {
@@ -44,6 +47,9 @@ internal object AppSettingsStore {
     private const val KEY_PREDICTIVE_BACK = "predictive_back"
     private const val KEY_SWIPE_DISMISS = "swipe_dismiss"
     private const val KEY_PAGER_MODE = "pager_mode"
+    private const val KEY_HWUI_ACCEL = "hwui_accel"
+    private const val KEY_HIGH_TEMP_BRIGHTNESS = "high_temp_brightness"
+    private const val KEY_GPU_FULL = "gpu_full"
 
     fun load(context: Context): AppSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -90,6 +96,9 @@ internal object AppSettingsStore {
             predictiveBack = prefs.getBoolean(KEY_PREDICTIVE_BACK, true),
             swipeDismiss = prefs.getBoolean(KEY_SWIPE_DISMISS, true),
             pagerMode = pager,
+            hwuiAccel = prefs.getBoolean(KEY_HWUI_ACCEL, false),
+            highTempBrightness = prefs.getBoolean(KEY_HIGH_TEMP_BRIGHTNESS, false),
+            gpuFull = prefs.getBoolean(KEY_GPU_FULL, false),
         )
     }
 
@@ -110,6 +119,9 @@ internal object AppSettingsStore {
             .putBoolean(KEY_PREDICTIVE_BACK, settings.predictiveBack)
             .putBoolean(KEY_SWIPE_DISMISS, settings.swipeDismiss)
             .putString(KEY_PAGER_MODE, settings.pagerMode.name)
+            .putBoolean(KEY_HWUI_ACCEL, settings.hwuiAccel)
+            .putBoolean(KEY_HIGH_TEMP_BRIGHTNESS, settings.highTempBrightness)
+            .putBoolean(KEY_GPU_FULL, settings.gpuFull)
             .apply()
     }
 }

@@ -143,6 +143,7 @@ internal fun BetterIqooApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val opMutex = remember { Mutex() }
     val scope = rememberCoroutineScope()
+    val latestSettings by rememberUpdatedState(settings)
 
     fun selectTab(index: Int) {
         if (index !in tabs.indices) return
@@ -584,6 +585,24 @@ internal fun BetterIqooApp(
                     parseKeepSocValue(parsed.keepSoc)?.let { keepSocValue = it }
                 } else {
                     bypass = bypass.copy(directorOn = previous.directorOn)
+                }
+            },
+        )
+    }
+
+    fun applyMotionTool(tool: MotionTool, on: Boolean) {
+        runTask(
+            label = if (on) "开启${tool.label}" else "关闭${tool.label}",
+            block = { execAuto(MotionTweaks.buildScript(tool, on), rootReady) },
+            onDone = { out ->
+                if (!out.contains("[error]") && !out.contains("[exit ")) {
+                    onSettingsChange(
+                        when (tool) {
+                            MotionTool.HWUI_ACCEL -> latestSettings.copy(hwuiAccel = on)
+                            MotionTool.HIGH_TEMP_BRIGHTNESS -> latestSettings.copy(highTempBrightness = on)
+                            MotionTool.GPU_FULL -> latestSettings.copy(gpuFull = on)
+                        },
+                    )
                 }
             },
         )
@@ -1118,6 +1137,12 @@ internal fun BetterIqooApp(
                                 "settings put global animator_duration_scale ${if (on) 0 else 1}",
                         )
                     },
+                    hwuiAccel = settings.hwuiAccel,
+                    onHwuiAccel = { on -> applyMotionTool(MotionTool.HWUI_ACCEL, on) },
+                    highTempBrightness = settings.highTempBrightness,
+                    onHighTempBrightness = { on -> applyMotionTool(MotionTool.HIGH_TEMP_BRIGHTNESS, on) },
+                    gpuFull = settings.gpuFull,
+                    onGpuFull = { on -> applyMotionTool(MotionTool.GPU_FULL, on) },
                     onRefresh120 = { on ->
                         val prev = system.refresh120
                         applySystemChange(

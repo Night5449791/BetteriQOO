@@ -18,7 +18,7 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 |---|---|
 | Home | Minimal status card only (device, Android, battery, KernelSU / Shizuku); no controls |
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
-| System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, network switches, private DNS dropdown, processes/ports, power menu |
+| System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, Motion tweaks (硬件合成加速 / 解除高温降亮度 / 满血显卡), network switches, private DNS dropdown, processes/ports, power menu |
 | Tweaking | Placeholder page for planned tuning features (W.I.P.) |
 | 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
 
@@ -63,6 +63,10 @@ reported in a snackbar.
   - dmesg bypass log
 - Power/performance: reboot/recovery/bootloader/shutdown, screen lock/wake, CPU governor,
   animation scales, refresh rate, kill background, force idle.
+- Motion tweaks (under System → Motion 调校): 硬件合成加速 (`debug.sf.hw`, `debug.sf.latch_unsignaled`),
+  解除高温降亮度 (`pem_htp_level`, `brightness_for_pem`, `lock_screen_bright_on`), 满血显卡
+  (vivo graphics `system` keys). Each command validates that its key exists on the device first
+  (`settings get` / `getprop` list) and silently skips missing keys.
 - App manager: list packages, package details, launch, force-stop, clear data, disable/enable,
   uninstall.
 - Process/network: process list, listening sockets, IP/routes, Wi-Fi/data toggles, private DNS.
