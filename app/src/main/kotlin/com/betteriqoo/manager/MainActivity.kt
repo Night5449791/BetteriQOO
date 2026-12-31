@@ -1,8 +1,11 @@
 package com.betteriqoo.manager
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -17,6 +20,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         ShizukuBridge.init(this)
         setContent {
             MiuixTheme(
@@ -100,15 +107,34 @@ internal data class SystemState(
     val dnsMode: String = "off",
     val governor: String = "—",
 ) {
-    val privateDnsIndex: Int get() = if (dnsMode == "opportunistic") 1 else 0
+    val customDns: Boolean
+        get() = dnsMode.isNotBlank() && dnsMode != "off" && dnsMode != "opportunistic"
+    val privateDnsIndex: Int
+        get() = when {
+            customDns -> 2
+            dnsMode == "opportunistic" -> 1
+            else -> 0
+        }
+    val privateDnsItems: List<String>
+        get() = buildList {
+            add("关闭 (off)")
+            add("自动 (opportunistic)")
+            if (customDns) add("保持当前 (${dnsMode})")
+        }
     val governorIsPerformance: Boolean get() = governor.trim() == "performance"
+
+    internal fun dnsText(): String = when {
+        dnsMode == "opportunistic" -> "自动"
+        customDns -> "自定义 ($dnsMode)"
+        else -> "关闭"
+    }
 
     fun summaryText(): String = buildString {
         appendLine("系统动画：${if (animationsOff) "已关闭" else "已开启"}")
         appendLine("刷新率：${if (refresh120) "锁定 120Hz" else "自动"}")
         appendLine("Wi-Fi：${if (wifiOn) "开启" else "关闭"}")
         appendLine("移动数据：${if (dataOn) "开启" else "关闭"}")
-        appendLine("私人 DNS：${if (dnsMode == "opportunistic") "自动" else "关闭"}")
+        appendLine("私人 DNS：${dnsText()}")
         append("CPU 调度器：$governor")
     }
 }
@@ -143,6 +169,7 @@ internal data class ConfirmRequest(
     val title: String,
     val message: String,
     val confirmLabel: String,
+    val danger: Boolean = true,
     val onConfirm: () -> Unit,
 )
 
@@ -182,11 +209,14 @@ internal fun readBypassCommand(): String =
 
 internal fun parseBypass(text: String): BypassState? {
     val kv = parseKv(text)
-    if (kv.keys.none { it in setOf("game", "debug", "disable", "keep", "keepchg") }) return null
+    val game = kv["game"]?.trim().orEmpty()
+    val debug = kv["debug"]?.trim().orEmpty()
+    val disable = kv["disable"]?.trim().orEmpty()
+    if (game.isEmpty() || debug.isEmpty() || disable.isEmpty()) return null
     return BypassState(
-        game = kv["game"].orDash(),
-        debugForce = kv["debug"].orDash(),
-        disableCharge = kv["disable"].orDash(),
+        game = game,
+        debugForce = debug,
+        disableCharge = disable,
         keepSoc = kv["keep"].orDash(),
         keepChgSoc = kv["keepchg"].orDash(),
         persistOn = kv["persistflag"].orEmpty().trim() == "1" &&
@@ -195,6 +225,10 @@ internal fun parseBypass(text: String): BypassState? {
         directorOn = kv["director"].orEmpty().trim() == "1",
     )
 }
+
+/** Extracts the 80–100 charge limit from plain values or composite `vote:80,6:80,` output. */
+internal fun parseKeepSocValue(raw: String): Float? =
+    Regex("\\d{2,3}").find(raw)?.value?.toFloatOrNull()?.coerceIn(80f, 100f)
 
 internal fun loadBypass(): BypassState? {
     val out = Shell.run(readBypassCommand(), true)
@@ -255,8 +289,9 @@ internal fun readSystemState(rootReady: Boolean): SystemState? {
     val kv = parseKv(execAuto(command, rootReady))
     val anim = kv["anim"].orEmpty().trim()
     val wifi = kv["wifi"].orEmpty().trim()
-    val dns = kv["dns"].orEmpty().trim()
-    if (anim.isEmpty() || wifi.isEmpty() || dns.isEmpty()) return null
+    val dnsRaw = kv["dns"].orEmpty().trim()
+    if (anim.isEmpty() || wifi.isEmpty() || dnsRaw.isEmpty()) return null
+    val dns = if (dnsRaw == "null") "off" else dnsRaw
     val trans = kv["trans"].orEmpty().trim()
     val animator = kv["animator"].orEmpty().trim()
     return SystemState(
@@ -265,7 +300,7 @@ internal fun readSystemState(rootReady: Boolean): SystemState? {
             (kv["min"]?.toFloatOrNull() ?: 0f) >= 120f,
         wifiOn = wifi == "1",
         dataOn = kv["data"].orEmpty().trim() == "1",
-        dnsMode = if (dns == "opportunistic") "opportunistic" else "off",
+        dnsMode = dns,
         governor = kv["gov"].orDash(),
     )
 }

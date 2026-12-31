@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#0E1116</color>
-    <color name="surface">#171B22</color>
-    <color name="accent">#4C8DFF</color>
-    <color name="text">#E7EAF0</color>
-    <color name="muted">#9AA4B2</color>
+    <color name="bg">#F7F7F7</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="accent">#3482FF</color>
+    <color name="text">#000000</color>
+    <color name="muted">#5F6675</color>
 </resources>

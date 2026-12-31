@@ -1,17 +1,24 @@
 package com.betteriqoo.manager
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -32,12 +39,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -58,7 +74,8 @@ import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.SnackbarHost
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -82,40 +99,59 @@ internal fun BetterIqooApp(resumeTick: Int) {
             TabSpec("终端", "Shell 与 Logcat", Icons.Rounded.Terminal),
         )
     }
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val currentTab by rememberUpdatedState(selectedTab)
     val scrollBehavior = key(selectedTab) { MiuixScrollBehavior(rememberTopAppBarState()) }
 
     var device by remember { mutableStateOf(DeviceSnapshot()) }
     var bypass by remember { mutableStateOf(BypassState()) }
+    var bypassLoaded by remember { mutableStateOf(false) }
     var keepSocValue by remember { mutableFloatStateOf(80f) }
     var system by remember { mutableStateOf(SystemState()) }
+    var systemLoaded by remember { mutableStateOf(false) }
     var rootReady by remember { mutableStateOf(false) }
-    var pkg by remember { mutableStateOf("com.vivo.gamecube") }
-    var module by remember { mutableStateOf("QSC_Battery") }
-    var command by remember {
+    var pkg by rememberSaveable { mutableStateOf("com.vivo.gamecube") }
+    var module by rememberSaveable { mutableStateOf("QSC_Battery") }
+    var command by rememberSaveable {
         mutableStateOf("id; getprop ro.product.model; getprop ro.build.version.release")
     }
-    var execModeIndex by remember { mutableIntStateOf(0) }
-    var log by remember { mutableStateOf("") }
-    var lastLabel by remember { mutableStateOf("") }
-    var lastOutput by remember { mutableStateOf("") }
+    var execModeIndex by rememberSaveable { mutableIntStateOf(0) }
+    var log by rememberSaveable { mutableStateOf("") }
+    var lastLabel by rememberSaveable { mutableStateOf("") }
+    var lastOutput by rememberSaveable { mutableStateOf("") }
     var busyCount by remember { mutableIntStateOf(0) }
     var confirmRequest by remember { mutableStateOf<ConfirmRequest?>(null) }
+    var confirmVisible by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val opMutex = remember { Mutex() }
     val scope = rememberCoroutineScope()
 
     fun append(line: String) {
         log = (line + "\n" + log).take(24000)
     }
 
+    fun notify(message: String) {
+        scope.launch {
+            snackbarHostState.showSnackbar(message = message, withDismissAction = true)
+        }
+    }
+
     fun reportError(message: String) {
         append("[error] $message")
         lastLabel = "参数错误"
         lastOutput = message
+        notify(message)
     }
 
-    fun askConfirm(title: String, message: String, confirmLabel: String, action: () -> Unit) {
-        confirmRequest = ConfirmRequest(title, message, confirmLabel, action)
+    fun askConfirm(
+        title: String,
+        message: String,
+        confirmLabel: String,
+        danger: Boolean = true,
+        action: () -> Unit,
+    ) {
+        confirmRequest = ConfirmRequest(title, message, confirmLabel, danger, action)
+        confirmVisible = true
     }
 
     fun runTask(label: String, onDone: ((String) -> Unit)? = null, block: () -> String) {
@@ -125,11 +161,23 @@ internal fun BetterIqooApp(resumeTick: Int) {
         busyCount += 1
         scope.launch {
             val out = withContext(Dispatchers.IO) {
-                runCatching(block).getOrElse { "[${it.javaClass.simpleName}] ${it.message}" }
+                opMutex.withLock {
+                    runCatching(block).getOrElse { "[${it.javaClass.simpleName}] ${it.message}" }
+                }
             }
             append(out)
             lastLabel = label
             lastOutput = out.ifBlank { "（无输出）" }
+            val errorLine = out.lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it.startsWith("[error]") }
+                ?.removePrefix("[error]")
+                ?.trim()
+            val exitFailed = out.lineSequence().any { it.trim().matches(Regex("\\[exit \\d+]")) }
+            when {
+                !errorLine.isNullOrEmpty() -> notify("$label：$errorLine")
+                exitFailed -> notify("「$label」执行失败，详情见最近输出")
+            }
             runCatching { onDone?.invoke(out) }
             busyCount = (busyCount - 1).coerceAtLeast(0)
         }
@@ -164,20 +212,28 @@ internal fun BetterIqooApp(resumeTick: Int) {
         }
         scope.launch {
             val snapshot = withContext(Dispatchers.IO) {
-                runCatching { readDeviceSnapshot() }
-                    .getOrElse { DeviceSnapshot(shizuku = ShizukuBridge.status()) }
+                opMutex.withLock {
+                    runCatching { readDeviceSnapshot() }.getOrNull()
+                }
             }
-            device = snapshot
-            rootReady = snapshot.root
-            snapshot.bypass?.let { loaded ->
-                bypass = loaded
-                loaded.keepSoc.toFloatOrNull()?.coerceIn(80f, 100f)?.let { keepSocValue = it }
+            if (snapshot != null) {
+                device = snapshot
+                rootReady = snapshot.root
+                val loadedBypass = snapshot.bypass
+                if (loadedBypass != null) {
+                    bypass = loadedBypass
+                    bypassLoaded = true
+                    parseKeepSocValue(loadedBypass.keepSoc)?.let { keepSocValue = it }
+                } else {
+                    bypassLoaded = false
+                }
             }
             if (showOutput) {
-                val text = snapshot.summaryText()
+                val text = snapshot?.summaryText() ?: "[error] 读取设备状态失败"
                 append(text)
                 lastLabel = "读取设备状态"
                 lastOutput = text
+                if (snapshot == null) notify("读取设备状态失败，请检查权限后重试")
                 busyCount = (busyCount - 1).coerceAtLeast(0)
             }
         }
@@ -192,11 +248,14 @@ internal fun BetterIqooApp(resumeTick: Int) {
         }
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                runCatching { loadBypass() }.getOrNull()
+                opMutex.withLock {
+                    runCatching { loadBypass() }.getOrNull()
+                }
             }
             if (loaded != null) {
                 bypass = loaded
-                loaded.keepSoc.toFloatOrNull()?.coerceIn(80f, 100f)?.let { keepSocValue = it }
+                bypassLoaded = true
+                parseKeepSocValue(loaded.keepSoc)?.let { keepSocValue = it }
             }
             if (showOutput) {
                 val text = loaded?.summaryText()
@@ -204,6 +263,7 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 append(text)
                 lastLabel = "读取旁路状态"
                 lastOutput = text
+                if (loaded == null) notify("读取旁路状态需要 KernelSU root 权限")
                 busyCount = (busyCount - 1).coerceAtLeast(0)
             }
         }
@@ -219,10 +279,13 @@ internal fun BetterIqooApp(resumeTick: Int) {
         val currentRoot = rootReady
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                runCatching { readSystemState(currentRoot) }.getOrNull()
+                opMutex.withLock {
+                    runCatching { readSystemState(currentRoot) }.getOrNull()
+                }
             }
             if (loaded != null) {
                 system = loaded
+                systemLoaded = true
             } else if (fallback != null) {
                 system = fallback
             }
@@ -232,6 +295,7 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 append(text)
                 lastLabel = "读取系统状态"
                 lastOutput = text
+                if (loaded == null) notify("读取系统状态需要 KernelSU root 或 Shizuku 权限")
                 busyCount = (busyCount - 1).coerceAtLeast(0)
             }
         }
@@ -239,6 +303,11 @@ internal fun BetterIqooApp(resumeTick: Int) {
 
     fun toggleBypass(kind: BypassKind, on: Boolean) {
         val previous = bypass
+        val wasOn = when (kind) {
+            BypassKind.GAME -> previous.gameOn
+            BypassKind.DEBUG_FORCE -> previous.debugForceOn
+            BypassKind.DISABLE_CHARGE -> previous.disableChargeOn
+        }
         bypass = previous.with(kind, on)
         val label = when (kind) {
             BypassKind.GAME -> if (on) "开启旁路充电" else "关闭旁路充电"
@@ -259,9 +328,10 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 val parsed = parseBypass(out)
                 if (parsed != null) {
                     bypass = parsed
-                    parsed.keepSoc.toFloatOrNull()?.coerceIn(80f, 100f)?.let { keepSocValue = it }
+                    bypassLoaded = true
+                    parseKeepSocValue(parsed.keepSoc)?.let { keepSocValue = it }
                 } else {
-                    bypass = previous
+                    bypass = bypass.with(kind, wasOn)
                 }
             },
         )
@@ -270,7 +340,7 @@ internal fun BetterIqooApp(resumeTick: Int) {
     fun commitKeepSoc() {
         val target = keepSocValue.toInt().coerceIn(80, 100)
         val previous = bypass
-        bypass = previous.copy(keepSoc = target.toString())
+        val previousSlider = parseKeepSocValue(previous.keepSoc) ?: keepSocValue
         keepSocValue = target.toFloat()
         runTask(
             label = "设置充电上限 $target%",
@@ -290,12 +360,10 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 val parsed = parseBypass(out)
                 if (parsed != null) {
                     bypass = parsed
-                    parsed.keepSoc.toFloatOrNull()?.coerceIn(80f, 100f)?.let { keepSocValue = it }
+                    bypassLoaded = true
+                    parseKeepSocValue(parsed.keepSoc)?.let { keepSocValue = it }
                 } else {
-                    bypass = previous
-                    previous.keepSoc.toFloatOrNull()?.coerceIn(80f, 100f)?.let {
-                        keepSocValue = it
-                    }
+                    keepSocValue = previousSlider
                 }
             },
         )
@@ -304,10 +372,10 @@ internal fun BetterIqooApp(resumeTick: Int) {
     fun applySystemChange(
         label: String,
         optimistic: SystemState,
+        revert: (SystemState) -> SystemState,
         commandText: String,
         rootOnly: Boolean = false,
     ) {
-        val previous = system
         system = optimistic
         runTask(
             label = label,
@@ -322,7 +390,14 @@ internal fun BetterIqooApp(resumeTick: Int) {
                     execAuto(commandText, rootReady)
                 }
             },
-            onDone = { refreshSystem(showOutput = false, fallback = previous) },
+            onDone = { out ->
+                val failed = out.contains("[error]") || out.contains("[exit ")
+                if (failed) {
+                    system = revert(system)
+                } else {
+                    refreshSystem(showOutput = false)
+                }
+            },
         )
     }
 
@@ -349,9 +424,10 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 val parsed = parseBypass(out)
                 if (parsed != null) {
                     bypass = parsed
-                    parsed.keepSoc.toFloatOrNull()?.coerceIn(80f, 100f)?.let { keepSocValue = it }
+                    bypassLoaded = true
+                    parseKeepSocValue(parsed.keepSoc)?.let { keepSocValue = it }
                 } else {
-                    bypass = previous
+                    bypass = bypass.copy(persistOn = previous.persistOn)
                 }
             },
         )
@@ -375,7 +451,14 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 }
             },
             onDone = { out ->
-                parseBypass(out)?.let { bypass = it } ?: run { bypass = previous }
+                val parsed = parseBypass(out)
+                if (parsed != null) {
+                    bypass = parsed
+                    bypassLoaded = true
+                    parseKeepSocValue(parsed.keepSoc)?.let { keepSocValue = it }
+                } else {
+                    bypass = bypass.copy(directorOn = previous.directorOn)
+                }
             },
         )
     }
@@ -438,13 +521,15 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 subtitle = tabs[selectedTab].subtitle,
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    if (busyCount > 0) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .semantics { contentDescription = "正在执行" },
+                            size = 18.dp,
+                        )
+                    }
                     if (selectedTab <= 2) {
-                        if (busyCount > 0) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.padding(end = 6.dp),
-                                size = 18.dp,
-                            )
-                        }
                         IconButton(
                             onClick = {
                                 when (selectedTab) {
@@ -453,6 +538,7 @@ internal fun BetterIqooApp(resumeTick: Int) {
                                     2 -> refreshSystem(true)
                                 }
                             },
+                            enabled = busyCount == 0,
                             modifier = Modifier.padding(end = 6.dp),
                         ) {
                             Icon(
@@ -477,6 +563,7 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 }
             }
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         val scrollConnection = scrollBehavior.nestedScrollConnection
         when (selectedTab) {
@@ -536,11 +623,18 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 },
                 onEnableModule = {
                     safeModule()?.let { m ->
-                        runCmd(
-                            "启用模块 $m",
-                            "rm -f /data/adb/modules/$m/disable; ls -l /data/adb/modules/$m",
-                            rootOnly = true,
-                        )
+                        askConfirm(
+                            "启用模块",
+                            "启用 $m 后需要重启设备才会生效，确定继续吗？",
+                            "启用",
+                            danger = false,
+                        ) {
+                            runCmd(
+                                "启用模块 $m",
+                                "rm -f /data/adb/modules/$m/disable; ls -l /data/adb/modules/$m",
+                                rootOnly = true,
+                            )
+                        }
                     }
                 },
                 onRootDetails = {
@@ -578,6 +672,8 @@ internal fun BetterIqooApp(resumeTick: Int) {
             1 -> BypassScreen(
                 contentPadding = padding,
                 scrollConnection = scrollConnection,
+                loaded = bypassLoaded,
+                enabled = rootReady,
                 bypass = bypass,
                 keepSocValue = keepSocValue,
                 lastLabel = lastLabel,
@@ -585,8 +681,28 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 onToggle = { kind, on -> toggleBypass(kind, on) },
                 onKeepSocChange = { keepSocValue = it },
                 onKeepSocCommit = { commitKeepSoc() },
-                onPersist = { setPersistBypass(it) },
-                onDirector = { setDirector(it) },
+                onPersist = { on ->
+                    if (on) {
+                        askConfirm(
+                            "启用持久化旁路",
+                            "将写入 persist.vivo.* 属性并跨重启保留，可能持续影响系统充电策略。",
+                            "启用",
+                        ) { setPersistBypass(true) }
+                    } else {
+                        setPersistBypass(false)
+                    }
+                },
+                onDirector = { on ->
+                    if (on) {
+                        askConfirm(
+                            "开启系统直驱",
+                            "将写入 secure 设置 settings_battery_charge_director_game_cube=1，可能改变系统充电行为。",
+                            "开启",
+                        ) { setDirector(true) }
+                    } else {
+                        setDirector(false)
+                    }
+                },
                 onRefresh = { refreshBypass(true) },
                 onDmesg = {
                     runCmd(
@@ -600,12 +716,20 @@ internal fun BetterIqooApp(resumeTick: Int) {
             2 -> SystemScreen(
                 contentPadding = padding,
                 scrollConnection = scrollConnection,
+                loaded = systemLoaded,
+                rootReady = rootReady,
+                canAuto = rootReady || device.shizukuReady,
                 system = system,
                 lastLabel = lastLabel,
                 lastOutput = lastOutput,
                 onReboot = { reason ->
                     val label = if (reason.isEmpty()) "重启设备" else "重启到 $reason"
-                    askConfirm(label, "确定要$label 吗？设备会立即重启。", "重启") {
+                    val extra = when (reason) {
+                        "recovery" -> "设备将进入 Recovery 模式，可能需要手动重启回到系统。"
+                        "bootloader" -> "设备将进入 Bootloader 模式，可能需要手动重启回到系统。"
+                        else -> "设备会立即重启。"
+                    }
+                    askConfirm(label, "确定要$label 吗？$extra", "重启") {
                         runCmd(
                             label,
                             if (reason.isEmpty()) "reboot" else "reboot $reason",
@@ -621,10 +745,12 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 onLock = { runCmd("立即锁屏", "input keyevent 26") },
                 onWake = { runCmd("唤醒屏幕", "input keyevent 224") },
                 onToggleCpu = {
+                    val prev = system.governor
                     val next = if (system.governorIsPerformance) "schedutil" else "performance"
                     applySystemChange(
                         "CPU 调度器 → $next",
                         system.copy(governor = next),
+                        { it.copy(governor = prev) },
                         "for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; " +
                             "do echo $next > \$f; done; " +
                             "cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor",
@@ -632,18 +758,22 @@ internal fun BetterIqooApp(resumeTick: Int) {
                     )
                 },
                 onAnimations = { on ->
+                    val prev = system.animationsOff
                     applySystemChange(
                         if (on) "关闭系统动画" else "恢复系统动画",
                         system.copy(animationsOff = on),
+                        { it.copy(animationsOff = prev) },
                         "settings put global window_animation_scale ${if (on) 0 else 1}; " +
                             "settings put global transition_animation_scale ${if (on) 0 else 1}; " +
                             "settings put global animator_duration_scale ${if (on) 0 else 1}",
                     )
                 },
                 onRefresh120 = { on ->
+                    val prev = system.refresh120
                     applySystemChange(
                         if (on) "锁定 120Hz" else "刷新率自动",
                         system.copy(refresh120 = on),
+                        { it.copy(refresh120 = prev) },
                         if (on) {
                             "settings put system peak_refresh_rate 120; " +
                                 "settings put system min_refresh_rate 120"
@@ -654,26 +784,53 @@ internal fun BetterIqooApp(resumeTick: Int) {
                     )
                 },
                 onWifi = { on ->
+                    val prev = system.wifiOn
                     applySystemChange(
                         if (on) "开启 Wi-Fi" else "关闭 Wi-Fi",
                         system.copy(wifiOn = on),
+                        { it.copy(wifiOn = prev) },
                         "svc wifi ${if (on) "enable" else "disable"}",
                     )
                 },
                 onData = { on ->
+                    val prev = system.dataOn
                     applySystemChange(
                         if (on) "开启移动数据" else "关闭移动数据",
                         system.copy(dataOn = on),
+                        { it.copy(dataOn = prev) },
                         "svc data ${if (on) "enable" else "disable"}",
                     )
                 },
                 onPrivateDns = { index ->
-                    val mode = if (index == 1) "opportunistic" else "off"
-                    applySystemChange(
-                        "私人 DNS → ${if (index == 1) "自动" else "关闭"}",
-                        system.copy(dnsMode = mode),
-                        "settings put global private_dns_mode $mode",
-                    )
+                    val prevMode = system.dnsMode
+                    when (index) {
+                        1 -> applySystemChange(
+                            "私人 DNS → 自动",
+                            system.copy(dnsMode = "opportunistic"),
+                            { it.copy(dnsMode = prevMode) },
+                            "settings put global private_dns_mode opportunistic",
+                        )
+                        2 -> Unit // 保持当前自定义主机名
+                        else -> {
+                            val apply = {
+                                applySystemChange(
+                                    "私人 DNS → 关闭",
+                                    system.copy(dnsMode = "off"),
+                                    { it.copy(dnsMode = prevMode) },
+                                    "settings put global private_dns_mode off",
+                                )
+                            }
+                            if (system.customDns) {
+                                askConfirm(
+                                    "关闭私人 DNS",
+                                    "当前使用自定义主机名（${system.dnsMode}），改为关闭后该配置会被覆盖。",
+                                    "关闭",
+                                ) { apply() }
+                            } else {
+                                apply()
+                            }
+                        }
+                    }
                 },
                 onCpuInfo = {
                     runCmd(
@@ -685,9 +842,23 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 onProcesses = { runCmd("进程列表", "ps -A -o PID,USER,NAME,ARGS | head -150") },
                 onPorts = { runCmd("监听端口", "ss -tulpn") },
                 onIpInfo = { runCmd("IP / 路由", "ip -brief addr; echo; ip route") },
-                onKillBackground = { runCmd("结束后台进程", "am kill-all") },
+                onKillBackground = {
+                    askConfirm(
+                        "结束后台进程",
+                        "这会结束后台所有缓存进程，前台应用不受影响，但后台任务可能被中断。",
+                        "结束进程",
+                    ) {
+                        runCmd("结束后台进程", "am kill-all")
+                    }
+                },
                 onDoze = {
-                    runCmd("强制进入 Doze", "dumpsys deviceidle force-idle", rootOnly = true)
+                    askConfirm(
+                        "强制进入 Doze",
+                        "设备会立即进入低电耗深度休眠，可能延迟闹钟、同步与网络。",
+                        "进入 Doze",
+                    ) {
+                        runCmd("强制进入 Doze", "dumpsys deviceidle force-idle", rootOnly = true)
+                    }
                 },
                 onConnectivity = { runCmd("网络状态", "dumpsys connectivity | head -100") },
                 onWifiInfo = { runCmd("Wi-Fi 信息", "cmd wifi status; ip -brief addr show wlan0") },
@@ -736,7 +907,11 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 },
                 onUninstall = {
                     safePackage()?.let { p ->
-                        askConfirm("卸载应用", "确定要为当前用户卸载 $p 吗？", "卸载") {
+                        askConfirm(
+                            "卸载应用",
+                            "将为当前用户卸载 $p，其本地数据一并移除且不可恢复。",
+                            "卸载",
+                        ) {
                             runCmd("卸载 $p", "pm uninstall --user 0 $p")
                         }
                     }
@@ -770,14 +945,12 @@ internal fun BetterIqooApp(resumeTick: Int) {
                 },
                 onLogcat = { runCmd("Logcat 300", "logcat -d -t 300") },
                 onDeviceInfo = {
-                    runTask("设备与 root 信息") {
-                        Shell.run(
-                            "id; su -v 2>/dev/null; getprop ro.product.model; " +
-                                "getprop ro.build.version.release; uname -a; " +
-                                "ls -ld /data/adb/modules /data/adb/ksud 2>/dev/null; cat /proc/version",
-                            false,
-                        )
-                    }
+                    runCmd(
+                        "设备与 root 信息",
+                        "id; su -v 2>/dev/null; getprop ro.product.model; " +
+                            "getprop ro.build.version.release; uname -a; " +
+                            "ls -ld /data/adb/modules /data/adb/ksud 2>/dev/null; cat /proc/version",
+                    )
                 },
                 onClearLog = {
                     log = ""
@@ -790,10 +963,13 @@ internal fun BetterIqooApp(resumeTick: Int) {
 
     confirmRequest?.let { request ->
         WindowDialog(
-            show = true,
+            show = confirmVisible,
             title = request.title,
             summary = request.message,
-            onDismissRequest = { confirmRequest = null },
+            onDismissRequest = { confirmVisible = false },
+            onDismissFinished = {
+                if (!confirmVisible) confirmRequest = null
+            },
         ) {
             Row(
                 modifier = Modifier
@@ -803,16 +979,23 @@ internal fun BetterIqooApp(resumeTick: Int) {
             ) {
                 TextButton(
                     text = "取消",
-                    onClick = { confirmRequest = null },
+                    onClick = { confirmVisible = false },
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     text = request.confirmLabel,
                     onClick = {
-                        confirmRequest = null
+                        confirmVisible = false
                         request.onConfirm()
                     },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    colors = if (request.danger) {
+                        ButtonDefaults.textButtonColors(
+                            color = MiuixTheme.colorScheme.error,
+                            textColor = MiuixTheme.colorScheme.onError,
+                        )
+                    } else {
+                        ButtonDefaults.textButtonColorsPrimary()
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -841,6 +1024,7 @@ private fun DeviceScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .nestedScroll(scrollConnection),
         contentPadding = screenPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -848,7 +1032,7 @@ private fun DeviceScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.primaryContainer),
+                colors = CardDefaults.defaultColors(color = HeaderBlue),
                 insideMargin = PaddingValues(18.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -856,7 +1040,7 @@ private fun DeviceScreen(
                         imageVector = Icons.Rounded.Devices,
                         contentDescription = null,
                         modifier = Modifier.size(30.dp),
-                        tint = MiuixTheme.colorScheme.onPrimaryContainer,
+                        tint = Color.White,
                     )
                     Spacer(Modifier.size(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -864,12 +1048,12 @@ private fun DeviceScreen(
                             text = device.model,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onPrimaryContainer,
+                            color = Color.White,
                         )
                         Text(
                             text = "Android ${device.android} · SDK ${device.sdk}",
                             fontSize = 13.sp,
-                            color = MiuixTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                            color = HeaderSubText,
                         )
                     }
                 }
@@ -879,10 +1063,21 @@ private fun DeviceScreen(
                     fontSize = 12.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = MiuixTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    color = HeaderSubText,
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     StatusPill(
                         text = if (device.root) "KernelSU 已授权" else "KernelSU 未授权",
                         active = device.root,
@@ -992,6 +1187,8 @@ private fun DeviceScreen(
 private fun BypassScreen(
     contentPadding: PaddingValues,
     scrollConnection: NestedScrollConnection,
+    loaded: Boolean,
+    enabled: Boolean,
     bypass: BypassState,
     keepSocValue: Float,
     lastLabel: String,
@@ -1004,9 +1201,23 @@ private fun BypassScreen(
     onRefresh: () -> Unit,
     onDmesg: () -> Unit,
 ) {
+    val controlsEnabled = loaded && enabled
+    val keepSocParsed = remember(bypass.keepSoc) { parseKeepSocValue(bypass.keepSoc) }
+    val title = when {
+        !loaded -> "旁路状态未读取"
+        bypass.gameOn -> "旁路充电已开启"
+        else -> "旁路充电未开启"
+    }
+    val subtitle = when {
+        !loaded && enabled -> "正在读取旁路节点…"
+        !loaded -> "需要 KernelSU root 权限"
+        bypass.gameOn -> "由电源直接为设备供电"
+        else -> "可在下方快捷控制中开启"
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .nestedScroll(scrollConnection),
         contentPadding = screenPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1014,7 +1225,7 @@ private fun BypassScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.primaryContainer),
+                colors = CardDefaults.defaultColors(color = HeaderBlue),
                 insideMargin = PaddingValues(18.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1022,35 +1233,59 @@ private fun BypassScreen(
                         imageVector = Icons.Rounded.Bolt,
                         contentDescription = null,
                         modifier = Modifier.size(28.dp),
-                        tint = MiuixTheme.colorScheme.onPrimaryContainer,
+                        tint = Color.White,
                     )
                     Spacer(Modifier.size(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (bypass.gameOn) "旁路充电已开启" else "旁路充电未开启",
+                            text = title,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onPrimaryContainer,
+                            color = Color.White,
                         )
                         Text(
-                            text = if (bypass.gameOn) "由电源直接为设备供电" else "可在下方快捷控制中开启",
+                            text = subtitle,
                             fontSize = 13.sp,
-                            color = MiuixTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                            color = HeaderSubText,
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatusPill("旁路 ${if (bypass.gameOn) "开" else "关"}", bypass.gameOn)
-                    StatusPill("强制 ${if (bypass.debugForceOn) "开" else "关"}", bypass.debugForceOn)
-                    StatusPill("停充 ${if (bypass.disableChargeOn) "开" else "关"}", bypass.disableChargeOn)
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                if (!loaded) {
+                    Text(
+                        text = if (enabled) {
+                            "正在读取旁路节点，请稍候。"
+                        } else {
+                            "尚未读取旁路状态，请先授予 KernelSU root 权限后刷新。"
+                        },
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            StatusPill("旁路 ${if (bypass.gameOn) "开" else "关"}", bypass.gameOn)
+                            StatusPill("强制 ${if (bypass.debugForceOn) "开" else "关"}", bypass.debugForceOn)
+                            StatusPill("停充 ${if (bypass.disableChargeOn) "开" else "关"}", bypass.disableChargeOn)
+                        }
+                        Text(
+                            text = "keep_soc = ${bypass.keepSoc} · keep_chg_soc = ${bypass.keepChgSoc}",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "keep_soc = ${bypass.keepSoc} · keep_chg_soc = ${bypass.keepChgSoc}",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                )
             }
         }
 
@@ -1061,29 +1296,45 @@ private fun BypassScreen(
                     checked = bypass.gameOn,
                     onCheckedChange = { on -> onToggle(BypassKind.GAME, on) },
                     title = "旁路充电",
-                    summary = "game_bypass_charge_flag · 使用电源直接供电",
+                    summary = if (!loaded) {
+                        "状态未读取"
+                    } else {
+                        "game_bypass_charge_flag · 使用电源直接供电"
+                    },
+                    enabled = controlsEnabled,
                 )
                 SwitchPreference(
                     checked = bypass.debugForceOn,
                     onCheckedChange = { on -> onToggle(BypassKind.DEBUG_FORCE, on) },
                     title = "强制旁路",
-                    summary = "vfcs debug_force_bypass",
+                    summary = if (!loaded) "状态未读取" else "vfcs debug_force_bypass",
+                    enabled = controlsEnabled,
                 )
                 SwitchPreference(
                     checked = bypass.disableChargeOn,
                     onCheckedChange = { on -> onToggle(BypassKind.DISABLE_CHARGE, on) },
                     title = "停止充电",
-                    summary = "disable_charge · 仅停止充电，不等同于旁路",
+                    summary = if (!loaded) {
+                        "状态未读取"
+                    } else {
+                        "disable_charge · 仅停止充电，不等同于旁路"
+                    },
+                    enabled = controlsEnabled,
                 )
                 SliderPreference(
                     value = keepSocValue,
                     onValueChange = onKeepSocChange,
                     onValueChangeFinished = { onKeepSocCommit() },
                     title = "充电上限",
-                    summary = "keep_soc / smart_charge_upper_value",
+                    summary = when {
+                        !loaded -> "状态未读取"
+                        keepSocParsed == null -> "keep_soc 原始值：${bypass.keepSoc}（无法解析为 80–100）"
+                        else -> "keep_soc = ${bypass.keepSoc} · smart_charge_upper_value"
+                    },
                     valueText = "${keepSocValue.toInt()}%",
                     valueRange = 80f..100f,
                     steps = 3,
+                    enabled = controlsEnabled && keepSocParsed != null,
                 )
             }
         }
@@ -1095,13 +1346,15 @@ private fun BypassScreen(
                     checked = bypass.persistOn,
                     onCheckedChange = onPersist,
                     title = "持久化旁路",
-                    summary = "persist.vivo.all_bypass_charge_support / game_bypass_charge_*",
+                    summary = "persist.vivo.* 属性 · 跨重启保留（写入前会确认）",
+                    enabled = controlsEnabled,
                 )
                 SwitchPreference(
                     checked = bypass.directorOn,
                     onCheckedChange = onDirector,
                     title = "系统直驱开关",
-                    summary = "settings secure settings_battery_charge_director_game_cube",
+                    summary = "settings_battery_charge_director_game_cube · 写入前会确认",
+                    enabled = controlsEnabled,
                 )
             }
         }
@@ -1130,6 +1383,9 @@ private fun BypassScreen(
 private fun SystemScreen(
     contentPadding: PaddingValues,
     scrollConnection: NestedScrollConnection,
+    loaded: Boolean,
+    rootReady: Boolean,
+    canAuto: Boolean,
     system: SystemState,
     lastLabel: String,
     lastOutput: String,
@@ -1152,33 +1408,60 @@ private fun SystemScreen(
     onConnectivity: () -> Unit,
     onWifiInfo: () -> Unit,
 ) {
+    val settingEnabled = loaded && canAuto
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .nestedScroll(scrollConnection),
         contentPadding = screenPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (!loaded) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(16.dp),
+                ) {
+                    Text(
+                        text = if (canAuto) {
+                            "正在读取系统状态与设置…"
+                        } else {
+                            "系统状态尚未读取：需要 KernelSU root 或 Shizuku 权限后刷新。"
+                        },
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+        }
         item { SectionTitle("性能与显示") }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 ArrowPreference(
                     title = "CPU 调度器",
-                    summary = "当前：${system.governor} · 点击切换为 " +
-                        if (system.governorIsPerformance) "schedutil" else "performance",
+                    summary = if (!loaded) {
+                        "状态未读取"
+                    } else {
+                        "当前：${system.governor} · 点击切换为 " +
+                            if (system.governorIsPerformance) "schedutil" else "performance"
+                    },
                     onClick = onToggleCpu,
+                    enabled = loaded && rootReady,
                 )
                 SwitchPreference(
                     checked = system.refresh120,
                     onCheckedChange = onRefresh120,
                     title = "锁定 120Hz",
                     summary = "peak_refresh_rate / min_refresh_rate",
+                    enabled = settingEnabled,
                 )
                 SwitchPreference(
                     checked = system.animationsOff,
                     onCheckedChange = onAnimations,
                     title = "关闭系统动画",
-                    summary = "窗口、过渡与动画时长设为 0",
+                    summary = "窗口、过渡与动画时长设为 0（恢复时写回 1.0）",
+                    enabled = settingEnabled,
                 )
                 ArrowPreference(
                     title = "读取 CPU 频率与负载",
@@ -1195,20 +1478,23 @@ private fun SystemScreen(
                     checked = system.wifiOn,
                     onCheckedChange = onWifi,
                     title = "Wi-Fi",
-                    summary = "svc wifi enable / disable",
+                    summary = if (!loaded) "状态未读取" else "svc wifi enable / disable",
+                    enabled = settingEnabled,
                 )
                 SwitchPreference(
                     checked = system.dataOn,
                     onCheckedChange = onData,
                     title = "移动数据",
-                    summary = "svc data enable / disable",
+                    summary = if (!loaded) "状态未读取" else "svc data enable / disable",
+                    enabled = settingEnabled,
                 )
                 OverlayDropdownPreference(
-                    items = listOf("关闭 (off)", "自动 (opportunistic)"),
+                    items = system.privateDnsItems,
                     selectedIndex = system.privateDnsIndex,
                     title = "私人 DNS",
-                    summary = "global private_dns_mode",
+                    summary = if (!loaded) "状态未读取" else "当前：${system.dnsText()}",
                     onSelectedIndexChange = onPrivateDns,
+                    enabled = settingEnabled,
                 )
                 ArrowPreference(
                     title = "网络状态",
@@ -1243,13 +1529,15 @@ private fun SystemScreen(
                 )
                 ArrowPreference(
                     title = "结束后台进程",
-                    summary = "am kill-all",
+                    summary = "am kill-all（执行前会确认）",
                     onClick = onKillBackground,
+                    enabled = loaded && canAuto,
                 )
                 ArrowPreference(
                     title = "强制进入 Doze",
-                    summary = "dumpsys deviceidle force-idle（需要 root）",
+                    summary = "dumpsys deviceidle force-idle（需要 root，执行前会确认）",
                     onClick = onDoze,
+                    enabled = loaded && rootReady,
                 )
             }
         }
@@ -1259,33 +1547,39 @@ private fun SystemScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 ArrowPreference(
                     title = "重启设备",
-                    summary = "普通重启",
+                    summary = if (rootReady) "普通重启" else "需要 KernelSU root 权限",
                     onClick = { onReboot("") },
+                    enabled = rootReady,
                 )
                 ArrowPreference(
                     title = "重启到 Recovery",
-                    summary = "reboot recovery",
+                    summary = if (rootReady) "reboot recovery" else "需要 KernelSU root 权限",
                     onClick = { onReboot("recovery") },
+                    enabled = rootReady,
                 )
                 ArrowPreference(
                     title = "重启到 Bootloader",
-                    summary = "reboot bootloader",
+                    summary = if (rootReady) "reboot bootloader" else "需要 KernelSU root 权限",
                     onClick = { onReboot("bootloader") },
+                    enabled = rootReady,
                 )
                 ArrowPreference(
                     title = "关机",
-                    summary = "svc power shutdown",
+                    summary = if (rootReady) "svc power shutdown" else "需要 KernelSU root 权限",
                     onClick = onShutdown,
+                    enabled = rootReady,
                 )
                 ArrowPreference(
                     title = "立即锁屏",
                     summary = "input keyevent 26",
                     onClick = onLock,
+                    enabled = canAuto,
                 )
                 ArrowPreference(
                     title = "唤醒屏幕",
                     summary = "input keyevent 224",
                     onClick = onWake,
+                    enabled = canAuto,
                 )
             }
         }
@@ -1315,6 +1609,7 @@ private fun AppsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .nestedScroll(scrollConnection),
         contentPadding = screenPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1417,6 +1712,7 @@ private fun TerminalScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .nestedScroll(scrollConnection),
         contentPadding = screenPadding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1427,7 +1723,9 @@ private fun TerminalScreen(
                 value = command,
                 onValueChange = onCommandChange,
                 label = "Shell 命令",
-                singleLine = true,
+                singleLine = false,
+                minLines = 3,
+                maxLines = 6,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1440,10 +1738,14 @@ private fun TerminalScreen(
                     tabs = ExecMode.entries.map { it.label },
                     selectedTabIndex = execModeIndex,
                     onTabSelected = onExecModeChange,
+                    minWidth = 62.dp,
+                    itemSpacing = 6.dp,
+                    height = 48.dp,
+                    indication = LocalIndication.current,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(
-                    text = "执行命令",
+                    text = "按所选模式执行",
                     onClick = onExecute,
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.fillMaxWidth(),
@@ -1482,8 +1784,8 @@ private fun TerminalScreen(
                     Text(
                         text = shownLog,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -1493,12 +1795,16 @@ private fun TerminalScreen(
     }
 }
 
-private fun screenPadding(padding: PaddingValues): PaddingValues = PaddingValues(
-    start = 16.dp,
-    end = 16.dp,
-    top = padding.calculateTopPadding() + 8.dp,
-    bottom = padding.calculateBottomPadding() + 16.dp,
-)
+@Composable
+private fun screenPadding(padding: PaddingValues): PaddingValues {
+    val layoutDirection = LocalLayoutDirection.current
+    return PaddingValues(
+        start = padding.calculateStartPadding(layoutDirection) + 16.dp,
+        end = padding.calculateEndPadding(layoutDirection) + 16.dp,
+        top = padding.calculateTopPadding() + 8.dp,
+        bottom = padding.calculateBottomPadding() + 16.dp,
+    )
+}
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -1508,24 +1814,32 @@ private fun SectionTitle(text: String) {
     )
 }
 
+/** High-contrast blue used for page headers; white text on it is ≈6:1. */
+private val HeaderBlue = Color(0xFF2C5FBF)
+private val HeaderSubText = Color(0xFFEAF1FF)
+
 @Composable
 private fun StatusPill(text: String, active: Boolean) {
-    val background = if (active) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.secondaryContainer
+    val dark = isSystemInDarkTheme()
+    val background = when {
+        active && dark -> Color(0xFF9CC2FF)
+        active -> Color(0xFF1B4AA8)
+        dark -> Color(0xFF3A4150)
+        else -> Color(0xFFE1E6EF)
     }
-    val foreground = if (active) {
-        MiuixTheme.colorScheme.onPrimary
-    } else {
-        MiuixTheme.colorScheme.onSecondaryContainer
+    val foreground = when {
+        active && dark -> Color(0xFF0A254F)
+        active -> Color.White
+        dark -> Color(0xFFE3E8F2)
+        else -> Color(0xFF2A3446)
     }
     Text(
         text = text,
         color = foreground,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
+        softWrap = false,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(background)
@@ -1583,9 +1897,10 @@ private fun RecentOutputSection(label: String, output: String) {
                     Text(
                         text = preview,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }
