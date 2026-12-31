@@ -247,7 +247,8 @@ internal fun formatCurrent(raw: String?): String {
 
 internal fun readDeviceSnapshot(): DeviceSnapshot {
     val root = Shell.rootAvailable()
-    val basic = Shell.run(
+    // Battery sysfs nodes are SELinux-denied to the app domain, so use root/Shizuku when available.
+    val basic = execAuto(
         "echo model=\$(getprop ro.product.model); " +
             "echo android=\$(getprop ro.build.version.release); " +
             "echo sdk=\$(getprop ro.build.version.sdk); " +
@@ -256,7 +257,7 @@ internal fun readDeviceSnapshot(): DeviceSnapshot {
             "echo status=\$(cat /sys/class/power_supply/battery/status 2>/dev/null); " +
             "echo current=\$(cat /sys/class/power_supply/battery/current_now 2>/dev/null); " +
             "echo temp=\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)",
-        false,
+        root,
     )
     val kv = parseKv(basic)
     val bypass = if (root) loadBypass() else null
