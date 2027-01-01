@@ -59,6 +59,7 @@ internal fun BreathScreen(
     var draft by remember { mutableStateOf(settings) }
     LaunchedEffect(settings) { draft = settings }
     val enabled = breathSupported && rootReady
+    val registerWritable = enabled && draft.breathMode != BreathMode.DREAM
     val addrState = remember { TextFieldState("32") }
     val valueState = remember { TextFieldState("0f") }
 
@@ -81,8 +82,11 @@ internal fun BreathScreen(
                             "仅支持 iQOO Z10x（当前机型：${android.os.Build.MODEL}），已禁用"
                         !rootReady -> "需要 KernelSU root 权限"
                         draft.breathMode == BreathMode.OFF -> "已关闭"
+                        draft.breathMode == BreathMode.DREAM ->
+                            "RGB 七色瞬变 · 约 350 ms/色 · 等级 ${draft.breathLevel}/15 · " +
+                                BreathingLight.IMAX_LABELS[draft.breathImax.coerceIn(0, 3)]
                         else -> {
-                            val mode = if (draft.breathMode == BreathMode.CONSTANT) "常亮" else "呼吸灯"
+                            val mode = draft.breathMode.label
                             "$mode #%06X · 等级 %d/15 · %s".format(
                                 draft.breathColor and 0xFFFFFF,
                                 draft.breathLevel,
@@ -111,63 +115,72 @@ internal fun BreathScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BreathingLight.PRESET_COLORS.forEach { (rgb, _) ->
-                            val selected = (draft.breathColor and 0xFFFFFF) == rgb
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF000000.toInt() or rgb))
-                                    .then(
-                                        if (selected) {
-                                            Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape)
-                                        } else {
-                                            Modifier
+                    if (draft.breathMode == BreathMode.DREAM) {
+                        Text(
+                            text = "RGB 七色瞬变循环，约每 350 ms 切换一次；手动颜色只用于常亮和呼吸灯模式。",
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            BreathingLight.PRESET_COLORS.forEach { (rgb, _) ->
+                                val selected = (draft.breathColor and 0xFFFFFF) == rgb
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF000000.toInt() or rgb))
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(2.dp, MiuixTheme.colorScheme.onSurface, CircleShape)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .clickable(enabled = enabled) {
+                                            val mode = if (draft.breathMode == BreathMode.OFF) {
+                                                BreathMode.CONSTANT
+                                            } else {
+                                                draft.breathMode
+                                            }
+                                            val updated = draft.copy(breathColor = rgb, breathMode = mode)
+                                            draft = updated
+                                            onApply(updated)
                                         },
-                                    )
-                                    .clickable(enabled = enabled) {
-                                        val mode = if (draft.breathMode == BreathMode.OFF) {
-                                            BreathMode.CONSTANT
-                                        } else {
-                                            draft.breathMode
-                                        }
-                                        val updated = draft.copy(breathColor = rgb, breathMode = mode)
-                                        draft = updated
-                                        onApply(updated)
-                                    },
-                            )
-                        }
-                    }
-                    Text(
-                        text = "当前颜色 #%06X".format(draft.breathColor and 0xFFFFFF),
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    ColorPicker(
-                        color = Color(0xFF000000.toInt() or (draft.breathColor and 0xFFFFFF)),
-                        onColorChanged = { color ->
-                            draft = draft.copy(breathColor = color.toArgb() and 0xFFFFFF)
-                        },
-                        showPreview = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextButton(
-                        text = "应用颜色",
-                        onClick = {
-                            val mode = if (draft.breathMode == BreathMode.OFF) {
-                                BreathMode.CONSTANT
-                            } else {
-                                draft.breathMode
+                                )
                             }
-                            val updated = draft.copy(breathMode = mode)
-                            draft = updated
-                            onApply(updated)
-                        },
-                        enabled = enabled,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                        }
+                        Text(
+                            text = "当前颜色 #%06X".format(draft.breathColor and 0xFFFFFF),
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        ColorPicker(
+                            color = Color(0xFF000000.toInt() or (draft.breathColor and 0xFFFFFF)),
+                            onColorChanged = { color ->
+                                draft = draft.copy(breathColor = color.toArgb() and 0xFFFFFF)
+                            },
+                            showPreview = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(
+                            text = "应用颜色",
+                            onClick = {
+                                val mode = if (draft.breathMode == BreathMode.OFF) {
+                                    BreathMode.CONSTANT
+                                } else {
+                                    draft.breathMode
+                                }
+                                val updated = draft.copy(breathMode = mode)
+                                draft = updated
+                                onApply(updated)
+                            },
+                            enabled = enabled,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -262,19 +275,21 @@ internal fun BreathScreen(
                     valueRange = 0f..8300f,
                     enabled = enabled,
                 )
-                SliderPreference(
-                    value = draft.breathCycle.toFloat(),
-                    onValueChange = {
-                        draft = draft.copy(breathCycle = it.roundToInt().coerceIn(0, 15))
-                    },
-                    onValueChangeFinished = { onApply(draft) },
-                    title = "循环次数",
-                    summary = "0 = 无限循环",
-                    valueText = if (draft.breathCycle == 0) "无限" else "${draft.breathCycle} 次",
-                    valueRange = 0f..15f,
-                    steps = 14,
-                    enabled = enabled,
-                )
+                if (draft.breathMode != BreathMode.DREAM) {
+                    SliderPreference(
+                        value = draft.breathCycle.toFloat(),
+                        onValueChange = {
+                            draft = draft.copy(breathCycle = it.roundToInt().coerceIn(0, 15))
+                        },
+                        onValueChangeFinished = { onApply(draft) },
+                        title = "循环次数",
+                        summary = "0 = 无限循环",
+                        valueText = if (draft.breathCycle == 0) "无限" else "${draft.breathCycle} 次",
+                        valueRange = 0f..15f,
+                        steps = 14,
+                        enabled = enabled,
+                    )
+                }
             }
         }
 
@@ -297,14 +312,14 @@ internal fun BreathScreen(
                     state = addrState,
                     title = "寄存器地址（hex）",
                     placeholder = "32",
-                    enabled = enabled,
+                    enabled = registerWritable,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 )
                 TextFieldPreference(
                     state = valueState,
                     title = "寄存器值（hex）",
                     placeholder = "0f",
-                    enabled = enabled,
+                    enabled = registerWritable,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 )
                 TextButton(
@@ -315,7 +330,7 @@ internal fun BreathScreen(
                             valueState.text.toString(),
                         )
                     },
-                    enabled = enabled,
+                    enabled = registerWritable,
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.fillMaxWidth(),
                 )

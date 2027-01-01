@@ -6,6 +6,7 @@ internal enum class BreathMode(val label: String) {
     OFF("关闭"),
     CONSTANT("常亮"),
     BREATHING("呼吸灯"),
+    DREAM("七彩梦境"),
 }
 
 internal data class BreathConfig(
@@ -32,6 +33,17 @@ internal data class BreathConfig(
  */
 internal object BreathingLight {
     const val NODE_DIR = "/sys/class/leds/led_breathe_vivo"
+    private const val DREAM_PID_FILE = "/data/local/tmp/betteriqoo_breath_dream.pid"
+    private const val DREAM_COLOR_DELAY = "0.35"
+    private val DREAM_COLORS = listOf(
+        0xFF0000, // red
+        0xFF8000, // orange
+        0xFFFF00, // yellow
+        0x00FF00, // green
+        0x00FFFF, // cyan
+        0x0000FF, // blue
+        0x8000FF, // violet
+    )
 
     val PRESET_COLORS: List<Pair<Int, String>> = listOf(
         0xFF0000 to "红",
@@ -93,10 +105,10 @@ internal object BreathingLight {
         val imax = config.imax.coerceIn(0, 3)
         return when (config.mode) {
             BreathMode.OFF ->
-                "cd $dir && echo 0 > led_on && echo 0 > led_breath && " +
+                "${stopDreamLoopCommand()} && cd $dir && echo 0 > led_on && echo 0 > led_breath && " +
                     "echo '0 0 0' > led_on_multi && echo '0 0 0' > led_breath_multi && echo OK"
             BreathMode.CONSTANT -> buildString {
-                append("cd $dir && ")
+                append(stopDreamLoopCommand()).append(" && cd $dir && ")
                 append("echo 0 > led_breath && echo '0 0 0' > led_breath_multi && ")
                 append("echo 0 > led_on && echo '255 255 255' > led_on_multi && ")
                 append(regWrite(0x31, b)).append(" && ")
@@ -105,31 +117,61 @@ internal object BreathingLight {
                 // 驱动的 multi 路径会把 0x04 重置为 1，所以 IMAX 必须最后写。
                 append("echo $imax > aw_imax && echo OK")
             }
-            BreathMode.BREATHING -> buildString {
-                val rise = timeToNibble(config.riseMs)
-                val hold = timeToNibble(config.holdMs)
-                val fall = timeToNibble(config.fallMs)
-                val off = timeToNibble(config.offMs)
-                val cycle = config.cycle.coerceIn(0, 15)
-                val t0 = (rise shl 4) or hold
-                val t1 = (fall shl 4) or off
-                append("cd $dir && ")
-                append("echo 0 > led_on && echo '0 0 0' > led_on_multi && ")
-                append("echo 0 > led_breath && echo '255 255 255' > led_breath_multi && ")
-                append("echo '30 00' > reg && ")
-                append(regWrite(0x31, 0x10 or b)).append(" && ")
-                append(regWrite(0x32, 0x10 or r)).append(" && ")
-                append(regWrite(0x33, 0x10 or g))
-                for (ch in 0..2) {
-                    val base = 0x37 + ch * 3
-                    append(" && ").append(regWrite(base, t0))
-                    append(" && ").append(regWrite(base + 1, t1))
-                    append(" && ").append(regWrite(base + 2, cycle))
-                }
-                append(" && echo '30 07' > reg && echo $imax > aw_imax && echo OK")
-            }
+            BreathMode.BREATHING -> buildBreathingCommand(config, rainbow = false)
+            BreathMode.DREAM -> buildBreathingCommand(config, rainbow = true)
         }
     }
+
+    private fun buildBreathingCommand(config: BreathConfig, rainbow: Boolean): String = buildString {
+        val color = if (rainbow) DREAM_COLORS.first() else config.color
+        val (r, g, b) = channelCurrents(color, config.level)
+        val rise = timeToNibble(config.riseMs)
+        val hold = timeToNibble(config.holdMs)
+        val fall = timeToNibble(config.fallMs)
+        val off = timeToNibble(config.offMs)
+        val cycle = if (rainbow) 0 else config.cycle.coerceIn(0, 15)
+        val t0 = (rise shl 4) or hold
+        val t1 = (fall shl 4) or off
+        val imax = config.imax.coerceIn(0, 3)
+        append(stopDreamLoopCommand()).append(" && cd $NODE_DIR && ")
+        append("echo 0 > led_on && echo '0 0 0' > led_on_multi && ")
+        append("echo 0 > led_breath && echo '255 255 255' > led_breath_multi && ")
+        append("echo '30 00' > reg && ")
+        append(regWrite(0x31, 0x10 or b)).append(" && ")
+        append(regWrite(0x32, 0x10 or r)).append(" && ")
+        append(regWrite(0x33, 0x10 or g))
+        for (ch in 0..2) {
+            val base = 0x37 + ch * 3
+            append(" && ").append(regWrite(base, t0))
+            append(" && ").append(regWrite(base + 1, t1))
+            append(" && ").append(regWrite(base + 2, cycle))
+        }
+        append(" && echo '30 07' > reg && echo $imax > aw_imax")
+        if (rainbow) append(" && ").append(buildDreamLoopCommand(config.level))
+        else append(" && echo OK")
+    }
+
+    /** Keep the hardware breath timing intact; a detached root loop snaps only the RGB current registers. */
+    private fun buildDreamLoopCommand(level: Int): String = buildString {
+        append("mkdir -p /data/local/tmp && { nohup sh -c 'dir=$NODE_DIR\n")
+        append(": betteriqoo_dream_rgb_loop\nwhile :; do\n")
+        DREAM_COLORS.forEach { color ->
+            val (r, g, b) = channelCurrents(color, level)
+            append("  echo \"${hex2(0x32)} ${hex2(0x10 or r)}\" > \"${'$'}dir/reg\"\n")
+            append("  echo \"${hex2(0x33)} ${hex2(0x10 or g)}\" > \"${'$'}dir/reg\"\n")
+            append("  echo \"${hex2(0x31)} ${hex2(0x10 or b)}\" > \"${'$'}dir/reg\"\n")
+            append("  sleep $DREAM_COLOR_DELAY\n")
+        }
+        append("done' </dev/null >/dev/null 2>&1 & echo ${'$'}! > $DREAM_PID_FILE; } && ")
+        append("sleep 0.1 && kill -0 ${'$'}(cat $DREAM_PID_FILE) 2>/dev/null && echo OK")
+    }
+
+    private fun stopDreamLoopCommand(): String = """
+        if [ -f $DREAM_PID_FILE ]; then
+            kill ${'$'}(cat $DREAM_PID_FILE) 2>/dev/null
+            rm -f $DREAM_PID_FILE
+        fi
+    """.trimIndent()
 
     private fun regWrite(addr: Int, value: Int): String =
         "echo '${hex2(addr)} ${hex2(value)}' > reg"

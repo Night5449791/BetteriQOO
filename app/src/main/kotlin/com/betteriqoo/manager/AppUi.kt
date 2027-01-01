@@ -601,6 +601,7 @@ internal fun BetterIqooApp(
             BreathMode.OFF -> "呼吸灯 → 关闭"
             BreathMode.CONSTANT -> "呼吸灯 → 常亮"
             BreathMode.BREATHING -> "呼吸灯 → 呼吸灯"
+            BreathMode.DREAM -> "呼吸灯 → 七彩梦境"
         }
         runTask(
             label = label,

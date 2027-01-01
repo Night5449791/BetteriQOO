@@ -19,7 +19,7 @@ The app follows KernelSU's Miuix look (large collapsing top bar, 12dp page gutte
 | Home | Minimal status card only (device, Android, battery, KernelSU / Shizuku); no controls |
 | Prop | Every `getprop` property with a built-in Chinese description; `1`/`0` values use switches, other values use an inline text field + 应用 button; search, refresh and error feedback |
 | System | Bypass charging controls (bypass / force bypass / stop charging, charge limit slider, persistence / director), performance & display, performance tweaks (硬件合成加速 / 解除高温降亮度 / 满血显卡), network switches, private DNS dropdown, processes/ports |
-| 呼吸灯 | AW2027 RGB breathing light for iQOO Z10x / V2445A only (root required): 关闭 / 常亮 / 呼吸灯, preset colors + HSV color picker, current level 0–15, IMAX 5/10/15/30 mA, custom rise/hold/fall/off timings + cycle, register read/write; disabled on other models |
+| 呼吸灯 | AW2027 RGB breathing light for iQOO Z10x / V2445A only (root required): 关闭 / 常亮 / 呼吸灯 / 七彩梦境; the dream mode cycles seven RGB colors instantly about every 350 ms while the hardware breathing envelope runs, current level 0–15, IMAX 5/10/15/30 mA, custom rise/hold/fall/off timings and cycle count for single-color breathing, register read/write; disabled on other models |
 | Tweaking | CPU tuning (root required): **Qboost 调频** (Min/Max percentages 0–100 of cpuinfo_max_freq, maintained every 1.5s, reset on stop) and **MTK 调频** (per-cluster exact min/max frequency from cpufreq frequency table, optional MTK PPM sync, maintained every 1.5s, reset/ppm release on stop); shows probed clusters and recent output |
 | 设置 | KernelSU / Shizuku permission status, default exec mode, **主题** sub-page (Light / Dark previews, follow system, Monet dynamic color with key color / palette style / color spec, pure black), and entries to the 应用管理 / 终端 sub-pages |
 
@@ -63,11 +63,12 @@ reported in a snackbar.
     plus `disable_charge`, `keep_chg_soc` readout
   - dmesg bypass log
 - Performance: CPU governor, animation scales, refresh rate, kill background, force idle.
-- Breathing light (iQOO Z10x / V2445A only, root required): 关闭 / 常亮 / 呼吸灯 via
-  `/sys/class/leds/led_breathe_vivo` (AW2027 RGB driver). Supports preset colors + HSV color
-  picker, current level 0–15, IMAX (5/10/15/30 mA), custom breathing timings
-  (rise/hold/fall/off 0–8300 ms) and cycle count, plus raw register read/write
-  (`reg`, `iic_int_rst`); disabled on other models.
+- Breathing light (iQOO Z10x / V2445A only, root required): 关闭 / 常亮 / 呼吸灯 / 七彩梦境 via
+  `/sys/class/leds/led_breathe_vivo` (AW2027 RGB driver). 七彩梦境 uses a stoppable root loop to
+  snap through seven RGB hues about every 350 ms while the hardware breathing envelope remains
+  active. Single-color modes support preset colors + HSV picker, current level 0–15, IMAX
+  (5/10/15/30 mA), custom breathing timings (rise/hold/fall/off 0–8300 ms) and cycle count for
+  single-color breathing, plus raw register read/write (`reg`, `iic_int_rst`); disabled on other models.
 - Performance tweaks (under System → 性能调校): 硬件合成加速 (`debug.sf.hw`),
   解除高温降亮度 (`pem_htp_level`, `brightness_for_pem`, `lock_screen_bright_on`), 满血显卡
   (vivo graphics `system` keys). Each command validates that its key exists on the device first
